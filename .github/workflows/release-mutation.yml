@@ -1,0 +1,38 @@
+name: Mutation testing
+
+# A pilot since 2026-11-28. While a release pull request is open, the certification runs on
+# GitHub after each push to main, and the pull request shows the verdict as a commit status
+# named "Mutation testing". It blocks nothing. Deleting this file ends it; the last status
+# then stays on the pull request until release-please next updates it. AGENTS.md
+# (certification) says what stays local.
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches:
+      - main
+  workflow_run:
+    workflows: [ "Release Please" ]
+    branches:
+      - main
+    types:
+      - completed
+  workflow_dispatch:
+
+# A newer run after Release Please supersedes one in progress. Every other run has a group of
+# its own, so that a push's pending mark, a manual run, and the run that starts and does
+# nothing when Release Please did not succeed never cancel a certification or each other.
+concurrency:
+  group: mutation-testing-${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && 'main' || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    uses: sava-software/sava-build/.github/workflows/release-mutation.yml@main
+    secrets: inherit

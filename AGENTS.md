@@ -211,10 +211,13 @@ digest gate. Repository-specific facts and qualifications follow outside the blo
   additionally owes the cheap whole-population `mutationOwnershipAudit` before
   handoff, not just at certification time; it is the only leg that fails on an
   unowned class, and it is reachable from neither `check` nor `qualityGate`.
-- **Certification is owned by the local release checklist, not CI.** CI
-  deliberately runs only `check` (sava-build's shared workflow) — the serialized
-  PIT suites are too slow for hosted runners. Don't wire the full gate into CI to
-  "fix" that; it's a decision. The pre-release ritual is certification plus an
+- **Certification is owned by the local release checklist.** On a push CI runs
+  only `check` (sava-build's shared workflow). A pilot since 2026-11-28,
+  `.github/workflows/release-mutation.yml`, also runs the certification on GitHub
+  while a release pull request is open and shows the verdict on that pull request
+  as the `Mutation testing` status. It blocks nothing, and the local run stays
+  owed until the owner decides on the pilot. The pre-release ritual is
+  certification plus an
   explicit local `fuzzAll -PmaxFuzzTime=600 -PmaxParallelFuzzTargets=1`
   campaign (§ fuzzing) plus `verificationKeyStatus` from the root plus a
   change-scoped jmh A/B per benchmark discipline.
