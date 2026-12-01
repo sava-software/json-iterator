@@ -2,10 +2,13 @@ package systems.comodal.jsoniter;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.HexFormat;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assumptions.abort;
 
 final class TestJIUtil {
 
@@ -29,10 +32,8 @@ final class TestJIUtil {
     assertEquals("nul\\u0000byte", JIUtil.escapeJson("nul\0byte"));
     assertEquals("esc\\u001b", JIUtil.escapeJson("esc\033"));
     // 0x20 is the escape boundary: the last control character is escaped, a
-    // space is not. The space has to sit *after* the first escape so the switch
-    // judges it — before it, it rides along in the verbatim prefix copy and the
-    // boundary goes unasserted (input written octal: a unicode escape would be
-    // processed by javac before lexing, comments included)
+    // space is not (input written octal: a unicode escape would be processed by
+    // javac before lexing, comments included)
     assertEquals("\\u001f !", JIUtil.escapeJson("\037 !"));
 
     // parses back to the original raw value
@@ -43,37 +44,148 @@ final class TestJIUtil {
     assertEquals(raw, ji.readString());
   }
 
-  @Test
-  void testEscapeJsonGrowsPastInitialCapacity() {
-    // every character expands to six, well past the len + 8 + (len >> 3) the
-    // buffer starts at, so the growth path has to run to produce a correct
-    // answer at all
-    final var raw = "\001".repeat(64);
+  /// Escapes one character at a time, as the contract describes, so the sweeps
+  /// below don't depend on how `escapeJson` does it.
+  private static String reference(final String raw) {
+    final var escaped = new StringBuilder();
+    for (final char c : raw.toCharArray()) {
+      switch (c) {
+        case '"' -> escaped.append("\\\"");
+        case '\\' -> escaped.append("\\\\");
+        case '\n' -> escaped.append("\\n");
+        case '\r' -> escaped.append("\\r");
+        case '\t' -> escaped.append("\\t");
+        case '\b' -> escaped.append("\\b");
+        case '\f' -> escaped.append("\\f");
+        default -> {
+          if (c < 0x20) {
+            escaped.append("\\u00").append(HexFormat.of().toHexDigits((byte) c));
+          } else {
+            escaped.append(c);
+          }
+        }
+      }
+    }
+    return escaped.toString();
+  }
+
+  private static void assertMatchesReference(final String raw) {
+    final var expected = reference(raw);
     final var escaped = JIUtil.escapeJson(raw);
-    assertEquals("\\u0001".repeat(64), escaped);
-    assertEquals(64 * 6, escaped.length());
+    assertEquals(expected, escaped);
+    if (expected.length() == raw.length()) {
+      assertSame(raw, escaped);
+    }
+  }
 
-    // growth driven by the trailing span rather than by an escape
-    final var trailing = "\001" + "a".repeat(512);
-    assertEquals("\\u0001" + "a".repeat(512), JIUtil.escapeJson(trailing));
+  @Test
+  void testEscapeJsonOfEveryCharacterInEveryLane() {
+    // Text is tested four characters at a time, counting from the start of the
+    // string. The quote comes after the word so that the word still has to move:
+    // once nothing is left to escape, the rest of the text stays where it is
+    for (int c = 0; c <= Character.MAX_VALUE; ++c) {
+      for (int lane = 0; lane < 4; ++lane) {
+        final char[] raw = "wxyz\"".toCharArray();
+        raw[lane] = (char) c;
+        assertMatchesReference(new String(raw));
+      }
+    }
+  }
 
-    // The capacity request has to count the pending span, not just the escape.
-    // Sized so that the second escape is the first point needing growth, with a
-    // span large enough that dropping it from the request leaves the buffer
-    // short: len 15 starts the buffer at 15 + 8 + (15 >> 3) = 24, and at the
-    // second escape n = 6 with span = 13, so 6 + 13 + 6 = 25 must grow. A
-    // request that subtracts the span instead asks for -1, keeps the 24-char
-    // buffer, and runs off the end writing the escape
-    final var spanThenEscape = "\001" + "a".repeat(13) + "\001";
-    assertEquals("\\u0001" + "a".repeat(13) + "\\u0001", JIUtil.escapeJson(spanThenEscape));
+  /// Values on either side of each escaped range, and values that look like an
+  /// escaped character in one byte or without the top bit.
+  private static final char[] NEAR_ESCAPES = {
+      0x00, 0x01, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x5B, 0x5C, 0x5D, 0x7F, 0x80, 0xA2, 0xDC, 0xFF,
+      0x100, 0x122, 0x15C, 0x2200, 0x5C00, 0x7FFF, 0x8000, 0x8022, 0x805C, 0xFFFF
+  };
+
+  @Test
+  void testEscapeJsonOfNeighbouringLanes() {
+    // the four lanes share one long, so a carry or borrow out of one of them
+    // would change the result for the next
+    for (final char first : NEAR_ESCAPES) {
+      for (final char second : NEAR_ESCAPES) {
+        for (final char third : NEAR_ESCAPES) {
+          for (int before = 0; before < 4; ++before) {
+            assertMatchesReference("wxy".substring(0, before) + first + second + third + "lmnop\"");
+          }
+        }
+      }
+    }
+  }
+
+  @Test
+  void testEscapeJsonOfEveryShortMixture() {
+    // Both escape widths, a control character of each, and a surrogate pair that
+    // is one code point but two chars. The result is sized before anything is
+    // written, and a wrong size gives the wrong text or throws
+    final String[] raw = {"a", "\"", "\n", "\001", "\uD83D\uDE00"};
+    final String[] escaped = {"a", "\\\"", "\\n", "\\u0001", "\uD83D\uDE00"};
+    int mixtures = 1;
+    for (int symbols = 1; symbols <= 7; ++symbols) {
+      mixtures *= raw.length;
+      for (int mixture = 0; mixture < mixtures; ++mixture) {
+        final var input = new StringBuilder();
+        final var expected = new StringBuilder();
+        int rest = mixture;
+        for (int s = 0; s < symbols; ++s) {
+          input.append(raw[rest % raw.length]);
+          expected.append(escaped[rest % raw.length]);
+          rest /= raw.length;
+        }
+        assertEquals(expected.toString(), JIUtil.escapeJson(input.toString()));
+      }
+    }
+  }
+
+  @Test
+  void testEscapeJsonKeepsTheTextAroundEscapes() {
+    // The result is built over the input, in the same buffer. The text varies,
+    // because in a run of one letter a character that moved to the wrong place,
+    // or was overwritten by its neighbour, looks right. Some cuts in the second
+    // text also split a surrogate pair
+    final String[] texts = {
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        "é中\uD83D\uDE00ß日a\uD83D\uDE01本büñ語\uD83D\uDE02cдж\uD83D\uDE03ефdгикл\uD83D\uDE04мнопрстe\uD83D\uDE05уфхцчшщъ"
+    };
+    final String[] escapes = {"\"", "\001", "\n", "\"\001", "\001\"", "\\\"\n\001\037", "\001".repeat(9)};
+    for (final var text : texts) {
+      for (final var escape : escapes) {
+        for (int before = 0; before <= 9; ++before) {
+          for (int between = 0; between <= 9; ++between) {
+            for (int after = 0; after <= 17; ++after) {
+              final int second = before + between;
+              assertMatchesReference(text.substring(0, before) + escape
+                  + text.substring(before, second) + escape
+                  + text.substring(second, second + after));
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @Test
+  void testEscapeJsonOfTextTooLongToEscape() {
+    // the fewest control characters whose escapes pass Integer.MAX_VALUE; as an
+    // int the length of the result would be negative. Not every collector can fit
+    // the 358 MB string in the default 512 MB test heap, and JUnit stops the whole
+    // run if a test throws an OutOfMemoryError
+    final String raw;
+    try {
+      raw = "\001".repeat(357_913_942);
+    } catch (final OutOfMemoryError e) {
+      abort("this JVM can't allocate the 358 MB string: " + e.getMessage());
+      return;
+    }
+    final var error = assertThrows(OutOfMemoryError.class, () -> JIUtil.escapeJson(raw));
+    // running out of heap is the same type of error
+    assertEquals("Escaped JSON string is too long: 2147483652 characters", error.getMessage());
   }
 
   @Test
   void testEscapeJsonRoundTripsEveryAsciiAtEveryPosition() {
-    // property: whatever escapeJson emits parses back to exactly the input. The
-    // positions matter as much as the characters — they select the verbatim
-    // prefix copy, the span copy between two escapes, and the trailing copy,
-    // which are three separate paths through the buffer
+    // property: whatever escapeJson emits parses back to exactly the input
     for (int c = 0; c <= 0x7F; ++c) {
       final char ch = (char) c;
       for (final var raw : new String[]{
@@ -104,9 +216,7 @@ final class TestJIUtil {
   void testEscapeJsonEscapesEachCharacterIndependentlyOfPosition() {
     // Property, not a restatement: escaping is per-character, so a character's
     // escape is whatever escapeJson produces for it alone, and placing it at any
-    // offset must yield prefix + that + suffix. Every offset splits the verbatim
-    // prefix copy, the span copy and the trailing copy differently, which is
-    // exactly where an off-by-one hides. Deriving the expectation from the
+    // offset must yield prefix + that + suffix. Deriving the expectation from the
     // method itself means this test cannot drift from the escape table.
     final int window = 40;
     for (final char c : SWEEP_CHARS) {
@@ -123,10 +233,8 @@ final class TestJIUtil {
 
   @Test
   void testEscapeJsonHandlesTwoEscapesAtEveryOffsetPair() {
-    // The span copy runs *between* two escapes, so it is only exercised by a
-    // second escape. Walking both offsets over a window covers adjacent escapes
-    // (zero-length span), escapes at the very start and end, and every gap in
-    // between — the arrangements the unguarded getChars calls have to survive.
+    // Walking both offsets over a window covers adjacent escapes, escapes at the
+    // very start and end, and every gap in between.
     final int window = 16;
     for (final char first : new char[]{'"', '\\', (char) 0x01}) {
       for (final char second : new char[]{'\n', (char) 0x1F}) {

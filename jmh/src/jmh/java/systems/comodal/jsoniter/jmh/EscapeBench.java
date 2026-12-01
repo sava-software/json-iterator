@@ -13,30 +13,22 @@ import systems.comodal.jsoniter.JIUtil;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
 
-/// Prices `JIUtil.escapeJson` against candidate rewrites. The variants form a
-/// chain from the shipped implementation to the most-rewritten candidate, each
-/// step changing **exactly one** variable, so a win is attributable to a
+/// Prices `JIUtil.escapeJson` (`current`) against earlier candidates, including
+/// the version it replaced (`charsNoGuards`). The variants below form a chain,
+/// each step changing **exactly one** variable, so a win is attributable to a
 /// specific decision rather than to a bundle of them:
 ///
-/// | variant | scan loop | scan test | emit |
+/// | variant | scan loop | character test | emit |
 /// |---|---|---|---|
-/// | `current` | do/while | 3-comparison | per-char |
 /// | `runs` | do/while | 3-comparison | bulk-run |
 /// | `runsClean` | while/break | 3-comparison | bulk-run |
 /// | `runsTable` | while/break | lookup table | bulk-run |
 /// | `chars` | while/break | lookup table | grown `char[]` |
 ///
-/// So `runs - current` is the emit rewrite, `runsClean - runs` is the loop
-/// restructure, `runsTable - runsClean` is the scan test, and `chars -
-/// runsTable` is the output buffer.
-///
-/// The **loop restructure** is not only a performance question. The shipped
-/// scan ends `... && ++from >= 0`, whose comparison is vacuous — `from` only
-/// ever increments, so the test is `>= 1` by the time it runs, and only the
-/// `++from` side effect is load-bearing. That dead comparison is what leaves
-/// two equivalent mutants on the line in the `util` baseline; `while/break`
-/// spells the same scan without it, so the rows go away by refactor instead of
-/// by acceptance.
+/// So `runsClean - runs` is the loop restructure, `runsTable - runsClean` is the
+/// character test, and `chars - runsTable` is the output buffer. The character
+/// test is in the scan and the emit loop, so only a clean input prices the
+/// scan's alone.
 ///
 /// The two costs the shapes separate: every input pays the **scan**, and a
 /// clean input pays *only* it (the method returns the same instance without
@@ -56,7 +48,7 @@ public class EscapeBench {
   /// The table scan's guard is `c < SPECIAL.length`, i.e. `c < 0x5D`, so for
   /// lowercase letters (0x61-0x7A) the test short-circuits on **one comparison
   /// and never reads the table**. An all-lowercase input therefore prices a
-  /// single compare against the shipped three, which flatters the table variant
+  /// single compare against three, which flatters the table variant
   /// for a reason that has nothing to do with the lookup. `mixed_long` and
   /// `low_long` exist to price the characters that fall *below* the guard —
   /// spaces (0x20), digits (0x30-0x39), uppercase (0x41-0x5A), punctuation —
@@ -170,10 +162,7 @@ public class EscapeBench {
   }
 
   /// Non-short-circuit `|`: all three tests always evaluate, collapsing to one
-  /// branch at the use site instead of three. The point is not only speed — it
-  /// needs no static table, and a static-initializer table produces mutants that
-  /// are unkillable by construction (AGENTS.md, `JHex$INIT_DIGITS`), so matching
-  /// `SPECIAL` here buys the same scan without the permanent baseline rows.
+  /// branch at the use site instead of three.
   private static boolean specialBranchless(final char c) {
     return c < 0x20 | c == '"' | c == '\\';
   }
@@ -183,8 +172,7 @@ public class EscapeBench {
     return JIUtil.escapeJson(input);
   }
 
-  /// Shipped scan (do/while, vacuous `++from >= 0` tail) + bulk-run emit.
-  /// Isolates the emit rewrite against `current`.
+  /// do/while scan (with a vacuous `++from >= 0` tail) + bulk-run emit.
   @Benchmark
   public String runs() {
     final var str = input;
@@ -213,8 +201,8 @@ public class EscapeBench {
     return from == len ? str : emitRuns(str, len, from);
   }
 
-  /// Guarded lookup table in place of the three comparisons. Isolates the scan
-  /// test against `runsClean`.
+  /// Guarded lookup table in place of the three comparisons, in the scan and the
+  /// emit loop. Isolates the character test against `runsClean`.
   @Benchmark
   public String runsTable() {
     final var str = input;
@@ -338,8 +326,7 @@ public class EscapeBench {
   }
 
   /// `chars` with the branchless test in place of the lookup table. Isolates
-  /// table-vs-branchless against `chars`; a tie means the table's static
-  /// initializer is unnecessary cost in the mutation baseline.
+  /// table-vs-branchless against `chars`.
   @Benchmark
   public String charsBranchless() {
     final var str = input;
@@ -395,7 +382,7 @@ public class EscapeBench {
   }
 
   /// The cell every other `chars*` row leaves confounded: a `char[]` buffer with
-  /// the **shipped three-comparison test**, no lookup table. Since the table is
+  /// the **three-comparison test**, no lookup table. Since the table is
   /// alphabet-sensitive (a mispredicted guard costs more than it saves on
   /// realistic text) and this test is not, this is the only `char[]` candidate
   /// whose emit win can be read on its own. Isolates the output buffer against
@@ -454,12 +441,11 @@ public class EscapeBench {
     return new String(out, 0, n);
   }
 
-  /// `charsNoTable` with the `span > 0` and `tail > 0` guards deleted. A
-  /// zero-length `getChars` is a no-op, so both guards are pure optimization —
-  /// and each leaves two equivalent mutants in the `util` baseline (`>= 0` and
-  /// always-true). Removing them trades those four rows for an unconditional
-  /// no-op call; `dense`, where adjacent escapes make `span == 0` common, is the
-  /// shape that says whether that trade costs anything.
+  /// `charsNoTable` with the `span > 0` and `tail > 0` guards deleted, as in the
+  /// `escapeJson` that `current` replaced. A zero-length `getChars` is a no-op,
+  /// so both guards are pure optimization; `dense`, where adjacent escapes make
+  /// `span == 0` common, is the shape that says whether removing them costs
+  /// anything.
   @Benchmark
   public String charsNoGuards() {
     final var str = input;

@@ -142,26 +142,6 @@ final class TestAllocation {
             + " bytes; doubling headroom costs about 900, exact sizing about 33000");
   }
 
-  /// `JIUtil.escapeJson` grows its output through
-  /// `ensureCapacity`'s `new char[Math.max(needed, out.length << 1)]`, once per
-  /// escape. Halving that shift is content-safe — `Math.max` still admits
-  /// `needed`, so the escaped string is identical — but it sizes the buffer to
-  /// exactly what this escape needs, so a densely-escaped input reallocates per
-  /// escape instead of doubling. 512 control characters expand about six-fold:
-  /// doubling gets there in three grows, exact sizing in 512.
-  @Test
-  void test_escape_growth_doubles_rather_than_sizing_to_each_escape() {
-    final var dense = "\u0001".repeat(512);
-    final var escaped = JIUtil.escapeJson(dense);
-    // correctness first: the bound below only means something if the escape is right
-    assertEquals(512 * 6, escaped.length());
-    final long allocated = minAllocated(() -> referenceSink = JIUtil.escapeJson(dense));
-    assertTrue(
-        allocated > 0 && allocated <= 65_536,
-        "escaping 512 control characters allocated " + allocated
-            + " bytes; doubling costs tens of kilobytes, per-escape sizing megabytes");
-  }
-
   @Test
   void test_guarded_primitive_reads_allocate_nothing() {
     final byte[] number = "42".getBytes();

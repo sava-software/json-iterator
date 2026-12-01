@@ -67,15 +67,6 @@ hardening {
       "systems.comodal.jsoniter.FieldMatcher\$*"
     )
     targetTests = "systems.comodal.jsoniter.Test*,systems.comodal.jsoniter.*SeedReplayTest"
-    // Without a ceiling the status of one mutant follows the machine's memory.
-    // JIUtil.ensureCapacity with its capacity check removed doubles the buffer at
-    // every escape, and it is killed only when the doubled length overflows an int
-    // and the copy into the smaller array that follows throws. By then its last two
-    // buffers are alive together, under 4 GiB and under 2 GiB. A JVM's default
-    // ceiling is a quarter of the machine's memory: the mutant was KILLED on a 64 GB
-    // machine and a MEMORY_ERROR, which the plugin refuses as evidence, on GitHub's
-    // 16 GB runner (2026-11-28)
-    minionJvmArgs = listOf("-Xmx8g")
   }
   fuzz.register("json") {
     targetClass = "systems.comodal.jsoniter.JsonFuzz"

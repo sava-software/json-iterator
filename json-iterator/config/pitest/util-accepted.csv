@@ -7,20 +7,35 @@ systems.comodal.jsoniter.FieldMatcher,of,MathMutator,SURVIVED # line 52
 systems.comodal.jsoniter.FieldMatcher,of,RemoveConditionalMutator_ORDER_ELSE,SURVIVED # line 52
 systems.comodal.jsoniter.FieldMatcher,of,RemoveConditionalMutator_ORDER_IF,SURVIVED # line 52
 systems.comodal.jsoniter.FieldMatcher,of,MathMutator,SURVIVED # line 53
-systems.comodal.jsoniter.JIUtil,ensureCapacity,ConditionalsBoundaryMutator,SURVIVED # allocation routing # line 135
-systems.comodal.jsoniter.JIUtil,escapeJson,MathMutator,SURVIVED # allocation routing # line 83
-systems.comodal.jsoniter.JIUtil,escapeJson,MathMutator,SURVIVED # allocation routing # line 83
-systems.comodal.jsoniter.JIUtil,escapeQuotes,ConditionalsBoundaryMutator,SURVIVED # line 183
-systems.comodal.jsoniter.JIUtil,escapeQuotes,RemoveConditionalMutator_ORDER_IF,SURVIVED # line 183
-systems.comodal.jsoniter.JIUtil,escapeQuotes,ConditionalsBoundaryMutator,SURVIVED # line 186
-systems.comodal.jsoniter.JIUtil,escapeQuotes,RemoveConditionalMutator_ORDER_IF,SURVIVED # line 186
-systems.comodal.jsoniter.JIUtil,escapeQuotes,RemoveConditionalMutator_EQUAL_IF,SURVIVED # line 202
-systems.comodal.jsoniter.JIUtil,escapeQuotes,IncrementsMutator,SURVIVED # escape parity # line 213
-systems.comodal.jsoniter.JIUtil,escapeQuotesChecked,RemoveConditionalMutator_ORDER_ELSE,SURVIVED # line 148
-systems.comodal.jsoniter.JIUtil,escapeQuotesChecked,IncrementsMutator,SURVIVED # escape parity # line 159
-systems.comodal.jsoniter.JIUtil,escapeQuotesChecked,ConditionalsBoundaryMutator,SURVIVED # line 170
-systems.comodal.jsoniter.JIUtil,escapeQuotesChecked,RemoveConditionalMutator_ORDER_ELSE,SURVIVED # line 170
-systems.comodal.jsoniter.JIUtil,escapeQuotesRemoveNewLines,ConditionalsBoundaryMutator,SURVIVED # line 269
-systems.comodal.jsoniter.JIUtil,escapeQuotesRemoveNewLines,RemoveConditionalMutator_ORDER_IF,SURVIVED # line 269
-systems.comodal.jsoniter.JIUtil,escapeQuotesRemoveNewLines,IncrementsMutator,SURVIVED # escape parity # line 302
-systems.comodal.jsoniter.JIUtil,escapeQuotesRemoveNewLinesChecked,IncrementsMutator,SURVIVED # escape parity # line 242
+systems.comodal.jsoniter.JIUtil,escapeQuotes,ConditionalsBoundaryMutator,SURVIVED # line 233
+systems.comodal.jsoniter.JIUtil,escapeQuotes,RemoveConditionalMutator_ORDER_IF,SURVIVED # line 233
+systems.comodal.jsoniter.JIUtil,escapeQuotes,ConditionalsBoundaryMutator,SURVIVED # line 236
+systems.comodal.jsoniter.JIUtil,escapeQuotes,RemoveConditionalMutator_ORDER_IF,SURVIVED # line 236
+systems.comodal.jsoniter.JIUtil,escapeQuotes,RemoveConditionalMutator_EQUAL_IF,SURVIVED # line 252
+systems.comodal.jsoniter.JIUtil,escapeQuotes,IncrementsMutator,SURVIVED # escape parity # line 263
+systems.comodal.jsoniter.JIUtil,escapeQuotesChecked,RemoveConditionalMutator_ORDER_ELSE,SURVIVED # line 198
+systems.comodal.jsoniter.JIUtil,escapeQuotesChecked,IncrementsMutator,SURVIVED # escape parity # line 209
+systems.comodal.jsoniter.JIUtil,escapeQuotesChecked,ConditionalsBoundaryMutator,SURVIVED # line 220
+systems.comodal.jsoniter.JIUtil,escapeQuotesChecked,RemoveConditionalMutator_ORDER_ELSE,SURVIVED # line 220
+systems.comodal.jsoniter.JIUtil,escapeQuotesRemoveNewLines,ConditionalsBoundaryMutator,SURVIVED # line 319
+systems.comodal.jsoniter.JIUtil,escapeQuotesRemoveNewLines,RemoveConditionalMutator_ORDER_IF,SURVIVED # line 319
+systems.comodal.jsoniter.JIUtil,escapeQuotesRemoveNewLines,IncrementsMutator,SURVIVED # escape parity # line 352
+systems.comodal.jsoniter.JIUtil,escapeQuotesRemoveNewLinesChecked,IncrementsMutator,SURVIVED # escape parity # line 292
+systems.comodal.jsoniter.JIUtil,escapeJson,ConditionalsBoundaryMutator,SURVIVED # escaped length limit # line 118
+systems.comodal.jsoniter.JIUtil,escapeJson,RemoveConditionalMutator_ORDER_ELSE,SURVIVED # escape word loop # line 107
+systems.comodal.jsoniter.JIUtil,expand,ConditionalsBoundaryMutator,SURVIVED # escape word loop # line 135
+systems.comodal.jsoniter.JIUtil,expand,ConditionalsBoundaryMutator,SURVIVED # escape word loop # line 135
+systems.comodal.jsoniter.JIUtil,expand,MathMutator,SURVIVED # escape word loop # line 142
+systems.comodal.jsoniter.JIUtil,expand,MathMutator,SURVIVED # escape word loop # line 142
+systems.comodal.jsoniter.JIUtil,expand,MathMutator,SURVIVED # escape word loop # line 142
+systems.comodal.jsoniter.JIUtil,expand,MathMutator,SURVIVED # escape word loop # line 142
+systems.comodal.jsoniter.JIUtil,expand,MathMutator,SURVIVED # escape word loop # line 142
+systems.comodal.jsoniter.JIUtil,expand,MathMutator,SURVIVED # escape word loop # line 142
+systems.comodal.jsoniter.JIUtil,expand,RemoveConditionalMutator_EQUAL_ELSE,SURVIVED # escape word loop # line 143
+systems.comodal.jsoniter.JIUtil,expand,RemoveConditionalMutator_ORDER_ELSE,SURVIVED # escape word loop # line 135
+systems.comodal.jsoniter.JIUtil,expand,RemoveConditionalMutator_ORDER_ELSE,SURVIVED # escape word loop # line 135
+systems.comodal.jsoniter.JIUtil,expand,RemoveConditionalMutator_ORDER_IF,SURVIVED # escape word loop # line 135
+systems.comodal.jsoniter.JIUtil,specials,MathMutator,SURVIVED # escape word loop # line 167
+systems.comodal.jsoniter.JIUtil,specials,MathMutator,SURVIVED # escape word loop # line 168
+systems.comodal.jsoniter.JIUtil,specials,MathMutator,SURVIVED # escape word loop # line 170
+systems.comodal.jsoniter.JIUtil,specials,MathMutator,SURVIVED # escape word loop # line 170

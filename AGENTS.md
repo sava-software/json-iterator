@@ -198,9 +198,10 @@ digest gate. Repository-specific facts and qualifications follow outside the blo
 - **Suite choice is reachability, not habit.** `pitestNumbers` mutates
   `DoubleParser`; `pitestUtil` mutates `JHex`/`JIUtil`/`InstantParser`/
   `FieldMatcher`; `pitestIterator` mutates everything else. PIT's own `Total`
-  line read 13 s for `util`, 23 s for `numbers` and 68 s for `iterator` on
-  2026-11-10 (PIT 1.30.2, populations 394/326/1950; Gradle adds its startup on
-  top) — the figures to read a "faster without narrower" run against. Whether a
+  line read 19 s for `util` on 2026-12-01 (421 mutants), and 23 s for `numbers`
+  and 68 s for `iterator` on 2026-11-10 (326 and 1950), all on PIT 1.30.2; Gradle
+  adds its startup on top. Read a "faster without narrower" run against these
+  figures. Whether a
   sava-build bump owes them is
   sava-build's rule, in its README ("Upgrading the plugin") and HARDENING.md
   (Lifecycle) at the new pin: it is decided from the files that changed between
@@ -221,6 +222,9 @@ digest gate. Repository-specific facts and qualifications follow outside the blo
 - **Legacy baseline labels are metadata, not proof of triage.** Rows predating
   label support still print as `unlabeled`. The installed writers preserve notes
   and expose no family-label editor; do not hand-edit rows to relabel them.
+  The one exception, also to the block's "Never hand-edit baseline rows", is
+  replacing `# untriaged` after review, as `config/pitest/README.md` describes.
+  It does not cover unlabeled rows.
   Reconcile each method and semantic branch with its current README argument.
   When an equivalence spans a sweepable domain, verify it empirically and
   retain the sweep domain with the argument.
@@ -378,10 +382,9 @@ digest gate. Repository-specific facts and qualifications follow outside the blo
   growth, capacity or amortisation guard changes the allocation's *complexity
   class* while leaving output byte-identical, and is a kill rather than an
   equivalent: use a small input, an orders-of-magnitude margin, and the path
-  through the mutated code that actually reaches the guard. Both 2026-08-05 kills
-  are that shape — `ensureCapacity:138` reallocating once per escape instead of
-  by doubling, and `widenToCharBuf:200` dropping the doubling headroom across a
-  *sequence* of widening reads — and the second needed `testObject` rather than
+  through the mutated code that actually reaches the guard. The 2026-08-05 kill
+  of that shape, `widenToCharBuf:200` dropping the doubling headroom across a
+  *sequence* of widening reads, needed `testObject` rather than
   `applyCharsAsInt`, because only that overload reaches `widenToCharBuf` at all.
 - **All test-source classes here are `Test*`, `*Fuzz*` or in the `factories`
   package today** (the source fixtures `ByteArray`, `ByteArrayInputStream`,
@@ -614,9 +617,11 @@ on the chars path. A scan-path change that passes a smoke test can still be badl
 - **Never index a lookup table with a raw source value.** A signed byte is negative on
   multibyte content and a char exceeds any byte-sized table, so `TABLE[c]` faults with
   the wrong exception class instead of rejecting. One fuzzing session found this in
-  three separate tables (digit resolution, `VALUE_TYPES`, `JHex`); the surviving
-  shapes are range-checked arithmetic (`BaseJsonIterator.intDigit`) or a guarded
-  accessor (`ValueType.of`) — use those, don't add a fourth table.
+  three separate tables (digit resolution, `VALUE_TYPES`, `JHex`). The safe shapes
+  are range-checked arithmetic (`BaseJsonIterator.intDigit`), a guarded accessor
+  (`ValueType.of`), and an index limited before the read, as in `JIUtil`'s escape
+  tables (`Math.min(c, 0xFF)`, or only after `c < 0x20`) — use one of those, and
+  don't add another table without measuring it.
 - `\/` is legal JSON, and `/` is in the base64 alphabet. Escape handling and base64
   decoding interact.
 - Surrogate pairs arrive as two separate `\u` escapes and must be validated as a pair.
@@ -625,19 +630,52 @@ on the chars path. A scan-path change that passes a smoke test can still be badl
 
 ## Settled design decisions — don't re-propose without new evidence
 
-**`escapeJson` keeps three comparisons, not a lookup table.** The obvious
-optimization — `private static final boolean[] SPECIAL` sized to `'\\' + 1`, tested
-as `c < SPECIAL.length && SPECIAL[c]` — was measured on 2026-07-25 and **rejected**.
-It is 2.9× faster on all-lowercase text (0x61–0x7A, every character above the guard,
-which is therefore always false and perfectly predicted, and the table never read),
-but **8–9% slower than the shipped code on realistic mixed-case text**, where the
-guard becomes an unpredictable branch. The full picture, `clean_long` / `mixed_long`
-/ `low_long` in ns/op: table 92 / 293 / 268, three comparisons 268 / 268 / 269. The
-table's cost tracks the *predictability* of its guard, worst at a 41/59 split; the
-comparisons are flat across every alphabet. Don't re-propose without a
-measurement on a realistic alphabet.
-A branchless `c < 0x20 | c == '"' | c == '\\'` was measured too and is no better
-than the short-circuit form (269.8 vs 268.5).
+**`escapeJson` sizes its output first, with a clamped lookup table, and then
+expands the text inside that one buffer (2026-12-01).** It was chosen from 13
+versions, compared with the previous one under selection rules that left mutation
+results out. They were written before measuring, except for two added after a
+pilot: an input is rerun at most once per stage, and a result that is still noisy
+after that can't rule a version out. The rules put the eight-byte version below
+first; the maintainer chose this one because that one brings more code and more
+risk. Time against the previous version, from 10 forks run twice in opposite
+orders, with every fork first escaping a mix of text: nothing to escape −51%, one
+escape in a 22-character string −48%, 7 escapes in 512 characters −23%, generated
+JSON cut off at 2,048 characters −19% and at 65,536 −16%, 2,048 characters cut
+from Twitter JSON −5%, 16,384 characters cut from Twitter JSON that was already
+escaped −25%, and all of a Twitter document's string values mixed with samples of
+the other kinds of text −24% (−16% with only the values that need escaping).
+Except where nothing needs escaping and neither version allocates, it
+allocates 1% to 56% less on these inputs. Measured on one Apple Silicon Mac with
+JDK 27 and ZGC; **x86 was not measured**, and a string made only of control
+characters has no reliable result. `EscapeBench.charsNoGuards` is the previous
+version and `EscapeBench.current` is this one, so that pair repeats part of the
+comparison.
+
+- **Why this table and not the one rejected on 2026-07-25:** that one tested
+  `c < SPECIAL.length && SPECIAL[c]`. It was 2.9× faster than three comparisons on
+  all-lowercase text, where its range check is always false, but 8–9% slower on
+  realistic mixed-case text, where that check is an unpredictable branch. This one
+  limits the index with `Math.min(c, 0xFF)` instead, and takes half the previous
+  version's time on both kinds of text. Any new proposal needs a measurement on a
+  realistic alphabet (`mixed_long`), not just `clean_long`. The branchless
+  `c < 0x20 | c == '"' | c == '\\'` was no better than the short-circuit form
+  (269.8 vs 268.5 ns).
+- **The eight-byte version was turned down:** it takes 54% less time than the previous
+  version on generated JSON and 61% less with few escapes, but adds 138 lines of code
+  to the previous version where this one adds 43 (not counting blank lines, comments
+  or imports). It has separate paths for Latin-1, for wider text and for results near
+  the array limit, and relies on overlapping writes that only padding keeps safe, on
+  `VarHandle` and `MemorySegment`, on the deprecated `String.getBytes(int, int,
+  byte[], int)`, and on big-endian code that couldn't be run here. Reconsider it only
+  if escaping long strings, especially JSON, becomes a main use.
+- **Also turned down, from the 3-fork first stage:** recording the escape positions in
+  `long` bit masks was faster on realistic text but 34% slower than the previous
+  version on a string made only of quotes, over the 10% limit set beforehand. Counting
+  the escapes first and then allocating exactly the right size (the rest of the
+  algorithm unchanged) took 51% longer with few escapes and 22% longer on the 2,048
+  characters of generated JSON. The four other versions that changed only how the
+  buffer is sized or grown were at most 12% faster and at most 10% slower than the
+  previous version on realistic text.
 
 **Rejecting unescaped control characters was measured and declined (2026-08-16).**
 RFC 8259 §7 requires U+0000–U+001F inside a string to be escaped and this parser

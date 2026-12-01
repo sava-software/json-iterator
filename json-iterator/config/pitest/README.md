@@ -35,7 +35,10 @@ A new unkilled mutant has exactly three legal outcomes:
    each new row `# untriaged`. Family arguments live below; a missing label
    or a recognized legacy label does not establish completed triage. The
    installed writers preserve existing notes (`BaselineRetag` changes
-   only line metadata), so there is no supported family-label editing task.
+   only line metadata), and no task edits labels. So replacing `# untriaged`
+   is the one edit made to a row by hand: once the mutant is reviewed and its
+   family's argument is written below, change that label to the family's and
+   nothing else in the row.
    Do not hand-edit rows to silence label warnings; reconcile their method
    and semantic branch against the current argument instead.
 
@@ -329,19 +332,42 @@ Oracle: the recorded exhaustive sweeps and the content/position sweep tests.
 Reassess if surrogate classification, error context, cursor recovery after
 rejection, or word-loop guard ordering changes.
 
-### Constant-factor allocation routing
+### Escaping four characters at a time
 
-Label: `# allocation routing`. Members: `JIUtil.escapeJson` arithmetic
-mutants in its initial capacity, and `JIUtil.ensureCapacity`'s exact-fit
-boundary (`needed <= out.length` to `<`). A different initial size or one
-unnecessary exact-fit copy preserves output and changes only a bounded
-allocation factor. Every shortfall is corrected before writing.
+Label: `# escape word loop`. Members: the condition of `JIUtil.escapeJson`'s
+four-at-a-time sizing loop; in `JIUtil.expand`, the word loop's bounds, the
+shifts and `|`s that build the word, and the check of `specials` forced to the
+slow path; and the `JIUtil.specials` mutants that flag ordinary words (`|` to
+`&` when setting the high bits, `^` to `&` in the backslash test, and either
+operator in the return expression). One-at-a-time loops handle whatever the
+four-at-a-time loops leave, and `put` handles every character. So these
+mutants only choose a slower path, or copy text onto itself once nothing is
+left to escape. Only missing a word that needs escaping would change the
+output: `^` to `&` in the quote and control test does, and is killed.
 
-Oracle: `TestJIUtil.testEscapeJsonGrowsPastInitialCapacity` checks output and
-capacity shortfalls; the growth-complexity tests below guard amortisation.
-Reassess on new size limits, changed copy boundaries, or an allocation
-contract that distinguishes these constant factors. Removing doubling
-headroom is explicitly outside this family.
+Oracle: `TestJIUtil` compares with a one-character-at-a-time reference. Sweeps
+on 2026-12-01: the four `specials` mutants missed none of 158,674,320 words
+(every value in every lane, with each of 30 near-special values in the other
+three; every combination of four of those values; and 150,000,000 random
+words). Every other mutant here matched the reference on 3,916,485 strings.
+PIT makes no mutants in `defineControl` or the static block that fill the
+tables, so `TestJIUtil` is what checks every entry, through `escapeJson`.
+Reassess if `put` stops handling every character, if the one-at-a-time loops
+stop covering what is left, or if the word path does more than copy.
+
+### Escaped length limit
+
+Label: `# escaped length limit`. Member: the `total > Integer.MAX_VALUE`
+boundary in `JIUtil.escapeJson`. The mutant differs only for a result of
+exactly `Integer.MAX_VALUE` characters, which is longer than HotSpot's longest
+array, so both versions throw an `OutOfMemoryError` and only the message
+differs.
+
+Oracle: `TestJIUtil.testEscapeJsonOfTextTooLongToEscape` covers results past
+the limit. It is skipped if the JVM can't allocate its 358 MB string, and then
+the mutant that removes the check survives too. That mutant isn't covered by
+this argument: give the test JVM more memory. Reassess if a JVM accepts an array
+that long or the message becomes part of the contract.
 
 ### Word pattern over-detection
 
@@ -398,7 +424,7 @@ at least as many source bytes as it appends chars; input is never refilled
 mid-parse. A grow request at or beyond `tail` is therefore unreachable in
 unmutated code, including malformed input. These guard mutants are accepted
 because the state they distinguish cannot occur. `widenToCharBuf`'s exact-fit
-boundary is constant-factor allocation routing: it may grow an already
+boundary changes allocation only by a constant factor: it may grow an already
 sufficient buffer, preserving field content and reuse thereafter.
 
 Oracle: the input-consumption bound plus
@@ -422,10 +448,6 @@ empirical separation that guards the family:
   times, exact sizing on all 129. The 8192-byte bound separates about 900
   bytes from about 33000. `applyCharsAsInt` is not a substitute: its overload
   does not reach `widenToCharBuf`.
-- `test_escape_growth_doubles_rather_than_sizing_to_each_escape` uses 512
-  control characters and a 64-KiB bound against per-escape sizing's megabytes.
-  Halving `ensureCapacity`'s doubling shift is a complexity change even when
-  the resulting text is identical.
 
 Measured results escape through volatile sinks. Do not weaken these bounds
 on a survivor before checking the measured call path and escape analysis.
