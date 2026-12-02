@@ -10,7 +10,6 @@ import java.util.List;
 final class TestFactories {
 
   static final List<JsonIteratorFactory> FACTORIES = List.of(ByteArray.INSTANCE, CharArray.INSTANCE, ByteArrayInputStream.INSTANCE);
-  static final List<JsonIteratorFactory> MARKABLE_FACTORIES = List.of(ByteArray.INSTANCE, CharArray.INSTANCE);
 
   private TestFactories() {
   }

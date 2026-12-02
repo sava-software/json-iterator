@@ -1,24 +1,18 @@
 !sava-hardening-baseline-schema,1
-systems.comodal.jsoniter.BaseJsonIterator,contextWindow,MathMutator,SURVIVED # line 88
-systems.comodal.jsoniter.BaseJsonIterator,readInt,ConditionalsBoundaryMutator,SURVIVED # line 1224
-systems.comodal.jsoniter.BaseJsonIterator,readInt,InvertNegsMutator,SURVIVED # line 1285
-systems.comodal.jsoniter.BaseJsonIterator,readInt,RemoveConditionalMutator_EQUAL_ELSE,SURVIVED # line 1263
-systems.comodal.jsoniter.BaseJsonIterator,readInt,RemoveConditionalMutator_ORDER_ELSE,SURVIVED # line 1224
-systems.comodal.jsoniter.BaseJsonIterator,readIntSlowPath,ConditionalsBoundaryMutator,SURVIVED # line 1210
-systems.comodal.jsoniter.BaseJsonIterator,readLong,ConditionalsBoundaryMutator,SURVIVED # line 1332
-systems.comodal.jsoniter.BaseJsonIterator,readLong,InvertNegsMutator,SURVIVED # line 1393
-systems.comodal.jsoniter.BaseJsonIterator,readLong,RemoveConditionalMutator_EQUAL_ELSE,SURVIVED # line 1371
-systems.comodal.jsoniter.BaseJsonIterator,readLong,RemoveConditionalMutator_ORDER_ELSE,SURVIVED # line 1332
-systems.comodal.jsoniter.BaseJsonIterator,readLongSlowPath,ConditionalsBoundaryMutator,SURVIVED # line 928
-systems.comodal.jsoniter.BaseJsonIterator,readLongSlowPath,ConditionalsBoundaryMutator,SURVIVED # line 1318
-systems.comodal.jsoniter.BaseJsonIterator,readLongSlowPath,RemoveConditionalMutator_EQUAL_IF,SURVIVED # line 920
-systems.comodal.jsoniter.BaseJsonIterator,readUnscaledAsLong,ConditionalsBoundaryMutator,SURVIVED # line 996
-systems.comodal.jsoniter.BaseJsonIterator,readUnscaledAsLong,InvertNegsMutator,SURVIVED # line 979
-systems.comodal.jsoniter.BaseJsonIterator,readUnscaledDigits,ConditionalsBoundaryMutator,SURVIVED # line 946
-systems.comodal.jsoniter.BaseJsonIterator,scaleLong,ConditionalsBoundaryMutator,SURVIVED # line 1033
-systems.comodal.jsoniter.BaseJsonIterator,scaleLong,RemoveConditionalMutator_ORDER_ELSE,SURVIVED # line 1033
-systems.comodal.jsoniter.BaseJsonIterator,skipLiteral,ConditionalsBoundaryMutator,SURVIVED # line 166
-systems.comodal.jsoniter.BaseJsonIterator,skipLiteral,RemoveConditionalMutator_ORDER_IF,SURVIVED # line 166
+systems.comodal.jsoniter.BaseJsonIterator,contextWindow,MathMutator,SURVIVED # line 91
+systems.comodal.jsoniter.BaseJsonIterator,readInt,ConditionalsBoundaryMutator,SURVIVED # line 1248
+systems.comodal.jsoniter.BaseJsonIterator,readInt,InvertNegsMutator,SURVIVED # line 1309
+systems.comodal.jsoniter.BaseJsonIterator,readInt,RemoveConditionalMutator_EQUAL_ELSE,SURVIVED # line 1287
+systems.comodal.jsoniter.BaseJsonIterator,readInt,RemoveConditionalMutator_ORDER_ELSE,SURVIVED # line 1248
+systems.comodal.jsoniter.BaseJsonIterator,readIntSlowPath,ConditionalsBoundaryMutator,SURVIVED # line 1234
+systems.comodal.jsoniter.BaseJsonIterator,readLong,ConditionalsBoundaryMutator,SURVIVED # line 1356
+systems.comodal.jsoniter.BaseJsonIterator,readLong,InvertNegsMutator,SURVIVED # line 1417
+systems.comodal.jsoniter.BaseJsonIterator,readLong,RemoveConditionalMutator_EQUAL_ELSE,SURVIVED # line 1395
+systems.comodal.jsoniter.BaseJsonIterator,readLong,RemoveConditionalMutator_ORDER_ELSE,SURVIVED # line 1356
+systems.comodal.jsoniter.BaseJsonIterator,readLongSlowPath,ConditionalsBoundaryMutator,SURVIVED # line 1342
+systems.comodal.jsoniter.BaseJsonIterator,readUnscaledAsLong,ConditionalsBoundaryMutator,SURVIVED # line 965
+systems.comodal.jsoniter.BaseJsonIterator,skipLiteral,ConditionalsBoundaryMutator,SURVIVED # line 169
+systems.comodal.jsoniter.BaseJsonIterator,skipLiteral,RemoveConditionalMutator_ORDER_IF,SURVIVED # line 169
 systems.comodal.jsoniter.BytesJsonIterator,containsMultiByteOrEscapePattern,BooleanTrueReturnValsMutator,SURVIVED # line 58
 systems.comodal.jsoniter.BytesJsonIterator,containsMultiByteOrEscapePattern,MathMutator,SURVIVED # line 58
 systems.comodal.jsoniter.BytesJsonIterator,containsMultiByteOrEscapePattern,RemoveConditionalMutator_EQUAL_ELSE,SURVIVED # line 58
@@ -65,11 +59,11 @@ systems.comodal.jsoniter.BytesJsonIterator,skipPastEndQuote,ConditionalsBoundary
 systems.comodal.jsoniter.BytesJsonIterator,skipPastEndQuote,ConditionalsBoundaryMutator,SURVIVED # line 302
 systems.comodal.jsoniter.BytesJsonIterator,skipPastEndQuote,RemoveConditionalMutator_EQUAL_IF,SURVIVED # line 290
 systems.comodal.jsoniter.BytesJsonIterator,skipPastEndQuote,RemoveConditionalMutator_ORDER_IF,SURVIVED # line 285
-systems.comodal.jsoniter.BytesJsonIterator,skipPastMultiByteEndQuote,ConditionalsBoundaryMutator,SURVIVED # line 825
-systems.comodal.jsoniter.BytesJsonIterator,skipPastMultiByteEndQuote,MathMutator,SURVIVED # line 776
-systems.comodal.jsoniter.BytesJsonIterator,skipPastMultiByteEndQuote,MathMutator,SURVIVED # line 780
-systems.comodal.jsoniter.BytesJsonIterator,skipPastMultiByteEndQuote,MathMutator,SURVIVED # line 821
-systems.comodal.jsoniter.BytesJsonIterator,skipPastMultiByteEndQuote,RemoveConditionalMutator_ORDER_IF,SURVIVED # line 825
+systems.comodal.jsoniter.BytesJsonIterator,skipPastMultiByteEndQuote,ConditionalsBoundaryMutator,SURVIVED # line 827
+systems.comodal.jsoniter.BytesJsonIterator,skipPastMultiByteEndQuote,MathMutator,SURVIVED # line 778
+systems.comodal.jsoniter.BytesJsonIterator,skipPastMultiByteEndQuote,MathMutator,SURVIVED # line 782
+systems.comodal.jsoniter.BytesJsonIterator,skipPastMultiByteEndQuote,MathMutator,SURVIVED # line 823
+systems.comodal.jsoniter.BytesJsonIterator,skipPastMultiByteEndQuote,RemoveConditionalMutator_ORDER_IF,SURVIVED # line 827
 systems.comodal.jsoniter.BytesJsonIterator,skipPastSingleByteEndQuote,ConditionalsBoundaryMutator,SURVIVED # line 274
 systems.comodal.jsoniter.BytesJsonIterator,skipPastSingleByteEndQuote,RemoveConditionalMutator_ORDER_IF,SURVIVED # line 274
 systems.comodal.jsoniter.BytesJsonIterator,widenToCharBuf,ConditionalsBoundaryMutator,SURVIVED # line 231
@@ -92,3 +86,4 @@ systems.comodal.jsoniter.CharsJsonIterator,skipPastEndQuote,MathMutator,SURVIVED
 systems.comodal.jsoniter.CharsJsonIterator,skipPastEndQuote,MathMutator,SURVIVED # line 176
 systems.comodal.jsoniter.BytesJsonIterator,doubleReusableCharBuffer,ConditionalsBoundaryMutator,SURVIVED # bounded reusable buffer # line 192
 systems.comodal.jsoniter.BytesJsonIterator,doubleReusableCharBuffer,RemoveConditionalMutator_ORDER_ELSE,SURVIVED # bounded reusable buffer # line 192
+systems.comodal.jsoniter.BaseJsonIterator,readUnscaledAsLong,RemoveConditionalMutator_EQUAL_IF,SURVIVED # zero scaling # line 1000

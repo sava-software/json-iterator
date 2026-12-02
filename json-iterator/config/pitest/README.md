@@ -116,7 +116,7 @@ different direction: an escaped-name witness must still reach decoding.
   `val == MIN` in two's complement.
 - `DoubleParser` `×10⁰ ≡ ÷10⁰`, Eisel–Lemire vs Clinger agreement at the
   2⁵³−1/2²⁴−1 boundaries, refinement/tie-range guards gated by exactness
-  tests, `reduceScale(v, 0)` identity; the escape-parity `Incr` mutants in
+  tests; the escape-parity `Incr` mutants in
   `JIUtil`, label `# escape parity`: every `escapes` counter is consumed only
   via `(escapes & 1) == 0`, and flipping the increment direction maps a run
   of n to −n (scan loops) or 2−n (checked backward counts) — same parity
@@ -171,12 +171,38 @@ an additional exhaustive arithmetic sweep. Reassess after a power-table,
 mask, precision, shift, bias, rounding predicate, mantissa bound, exponent
 clamp or fallback-grammar change.
 
+### Exponent limit in `readUnscaledAsLong`
+
+Member: the `exponent < EXPONENT_LIMIT` boundary (`<` to `<=`). The limit
+only stops the exponent growing once it is large enough that a nonzero value
+is too large for a long, or every digit falls below the units, whatever the
+scale and the number of digits. Stopping one step later leaves it just as
+large.
+
+Oracle: `TestUnscaledLong.testExponentsPastTheIntRange` and
+`testVeryNegativeExponentsAreQuick`. Removing the limit is killed by the
+exponent 2^64, which wraps to 0. Reassess if the limit drops below twice the
+largest int, or the exponent is accumulated in an int.
+
+### Skipping zero when scaling in `readUnscaledAsLong`
+
+Label: `# zero scaling`. Member: the `value != 0` check before the loop that
+multiplies the kept digits by 10, forced true. Zero then goes through at most
+19 passes and stays zero, so the result is the same. The cap of 19 keeps that
+short: without it, a zero with a huge exponent looped about 10^11 times. The
+check stays so that the loop only ever runs on a nonzero value, which reaches
+the long limit within 19 passes whatever the loop's own mutants do.
+
+Oracle: `TestUnscaledLong.testZeroWithAnExponent` and
+`testExponentsPastTheIntRange`, which read zero with exponents up to 10^11.
+Reassess if the loop loses its cap or a pass can change zero.
+
 ### Unreachable defense-in-depth
 
 **Reason** — the guarded state cannot arise because an
 earlier limit check already rejected it: slow-path wrapped-accumulator
-`== 0` cases in `readIntSlowPath`/`readLongSlowPath`, the `scaleLong`
-single-step wrap check, `FieldMatcher.hash` len == 8 word agreement,
+`== 0` cases in `readIntSlowPath`/`readLongSlowPath`,
+`FieldMatcher.hash` len == 8 word agreement,
 capacity-sizing mutants in `FieldMatcher.of` (any power-of-two capacity greater than
 field count matches identically), and the `numEscapes == 0` fallback return
 in `CharsJsonIterator.parseFieldEqualsSlow` (`NO_COVERAGE`): both
@@ -485,10 +511,6 @@ are not accepted as liveness merely because they race the watchdog.
 
 **iterator — cause:liveness**
 
-- `BaseJsonIterator.reduceScale`, two mutants (`scale--` → `scale++`;
-  loop condition → `true`): the counter crossing the negative `scaleLimit` is
-  the loop's only exit; both remove it and the divide loop spins on a settled
-  quotient of 0. Long division allocates nothing, so nothing else can end it.
 - `BaseJsonIterator.skipObject` (scan cursor `i++` → `i--`): the
   `i == tail` bound is an equality a backward walk never meets, and the
   string-skip re-entry (`i = head - 1` after `skipPastEndQuote()`) pulls the

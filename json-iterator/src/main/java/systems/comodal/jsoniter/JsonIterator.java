@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.BiFunction;
@@ -547,7 +548,23 @@ public interface JsonIterator {
   /// Drops trailing decimal zeroes.
   BigDecimal readBigDecimalDropZeroes();
 
+  /// Reads a number, or a string holding just a number, as a fixed-point `long`:
+  /// the value times 10^`scale`, with any digits past that cut off toward zero.
+  /// The same as [#readUnscaledAsLong(int, RoundingMode)] with [RoundingMode#DOWN].
   long readUnscaledAsLong(final int scale);
+
+  /// Reads a number, or a string holding just a number, as a fixed-point `long`:
+  /// the value times 10^`scale`, rounded to a whole number with `roundingMode`. At
+  /// scale 2, `123.456` reads as `12345` with `DOWN` and as `12346` with `HALF_UP`.
+  /// Inside a string, the number must be written out, without escape sequences,
+  /// and only whitespace may surround it.
+  ///
+  /// @throws IllegalArgumentException if `scale` is negative, before anything is
+  /// read
+  /// @throws JsonException if the value is not a number or a string holding one,
+  /// if the result does not fit in a `long`, or if `roundingMode` is
+  /// `UNNECESSARY` and the value needs more decimal places than `scale`
+  long readUnscaledAsLong(final int scale, final RoundingMode roundingMode);
 
   BigInteger readBigInteger();
 

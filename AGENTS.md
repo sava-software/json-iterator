@@ -198,9 +198,9 @@ digest gate. Repository-specific facts and qualifications follow outside the blo
 - **Suite choice is reachability, not habit.** `pitestNumbers` mutates
   `DoubleParser`; `pitestUtil` mutates `JHex`/`JIUtil`/`InstantParser`/
   `FieldMatcher`; `pitestIterator` mutates everything else. PIT's own `Total`
-  line read 19 s for `util` on 2026-12-01 (421 mutants), and 23 s for `numbers`
-  and 68 s for `iterator` on 2026-11-10 (326 and 1950), all on PIT 1.30.2; Gradle
-  adds its startup on top. Read a "faster without narrower" run against these
+  line read 18 s for `util` (420 mutants) and 73 to 81 s for `iterator` (1984)
+  on 2026-12-02, on a machine busy with other work, and 23 s for `numbers` (326)
+  on 2026-11-10, all on PIT 1.30.2; Gradle adds its startup on top. Read a "faster without narrower" run against these
   figures. Whether a
   sava-build bump owes them is
   sava-build's rule, in its README ("Upgrading the plugin") and HARDENING.md
@@ -269,7 +269,7 @@ digest gate. Repository-specific facts and qualifications follow outside the blo
   an empty-key input still provides a genuinely nonterminating witness, even
   when another covering test kills the mutant first. An accepted survivor
   and an audited timeout are separate claims with separate retirement rules.
-- **The audited timeout set here** is 7 `iterator` rows and 2 `util`; `numbers`
+- **The audited timeout sets here** are `iterator`'s and `util`'s; `numbers`
   has never timed out, so it has no file and the check is inert for that suite.
   Every row carries a reviewed `# cause:` category and only `cause:liveness`
   certifies; causes live in `config/pitest/README.md` §"Timed-out mutants
@@ -393,7 +393,7 @@ digest gate. Repository-specific facts and qualifications follow outside the blo
   exclusions. A shared fake extracted to a top-level `RecordingFoo`/`StubFoo` would
   match none of them and silently join the mutated population. After registering
   or widening a suite, confirm no mutated class lives under `src/test`.
-- **Ownership here reads `35 production class(es) owned, 1 explicitly
+- **Ownership here reads `36 production class(es) owned, 1 explicitly
   declined`.** `PowersOfFive` is the single declined opt-out — it sits inside the
   `iterator` target universe, is excluded there, and carries
   `declineExclusionAudit(glob, reason)` naming what owns its correctness instead

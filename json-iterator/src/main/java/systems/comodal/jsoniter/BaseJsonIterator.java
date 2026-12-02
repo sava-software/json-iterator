@@ -2,8 +2,10 @@ package systems.comodal.jsoniter;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Objects;
 
 import static systems.comodal.jsoniter.ContextFieldIndexMaskedPredicate.BREAK_OUT;
 import static systems.comodal.jsoniter.ValueType.*;
@@ -84,7 +86,8 @@ abstract class BaseJsonIterator implements JsonIterator {
   /// and `…` marking a truncated end.
   private String contextWindow(final int pos) {
     final int from = Math.max(0, pos - ERROR_CONTEXT_RADIUS);
-    final int to = Math.min(tail, pos + ERROR_CONTEXT_RADIUS);
+    // in long: near the end of a 2 GB buffer, pos + radius passes Integer.MAX_VALUE
+    final int to = (int) Math.min(tail, (long) pos + ERROR_CONTEXT_RADIUS);
     final var context = new StringBuilder(2 + (to - from));
     if (from > 0) {
       context.append('…');
@@ -899,67 +902,21 @@ abstract class BaseJsonIterator implements JsonIterator {
     }
   }
 
-  private long readLongSlowPath(long value, final int scaleLimit) {
-    boolean zero;
-    if (value == 0) {
-      zero = true;
-    } else {
-      zero = false;
-      value = -value; // add negatives to avoid redundant checks for Long.MIN_VALUE on each iteration
-    }
-    int scale = 0;
-    for (int i = head, ind; ; i++) {
-      if (i == tail) {
-        head = tail;
-        break;
-      }
-      ind = peekIntDigitChar(i);
-      if (ind == INVALID_CHAR_FOR_NUMBER) {
-        head = i;
-        break;
-      } else if (!zero && value < -922337203685477580L) { // limit / 10
-        throw reportError("readLongSlowPath", "value is too large for long");
-      } else if (scale < scaleLimit) {
-        if (zero) {
-          value = -ind;
-          zero = value == 0;
-        } else {
-          value = (value << 3) + (value << 1) - ind;
-          if (value >= 0) {
-            throw reportError("readLongSlowPath", "value is too large for long");
-          }
-        }
-        ++scale;
-      }
-    }
-    return zero ? 0 : scaleLong(value, scale, scaleLimit);
-  }
-
-  private long readUnscaledDigits(final long integer, final int scale) {
-    final int mark = ++head;
-    long unscaled = readLongSlowPath(integer, scale);
-    if (head < tail) {
-      final char c = peekChar(head);
-      if (c == 'e' || c == 'E') {
-        ++head;
-        final int exponent = readInt();
-        if (exponent < 0) {
-          return reduceScale(unscaled, exponent);
-        } else {
-          // Re-parse the digits with the widened scale, then restore the
-          // cursor to the end of the exponent.
-          final int mark2 = head;
-          head = mark;
-          unscaled = readLongSlowPath(integer, scale + exponent);
-          head = mark2;
-        }
-      }
-    }
-    return unscaled;
-  }
+  /// Past this, an exponent can only make a nonzero value too large or move
+  /// every digit below the units, whatever the scale and the number of digits.
+  private static final long EXPONENT_LIMIT = 100_000_000_000L;
 
   @Override
   public final long readUnscaledAsLong(final int scale) {
+    return readUnscaledAsLong(scale, RoundingMode.DOWN);
+  }
+
+  @Override
+  public final long readUnscaledAsLong(final int scale, final RoundingMode roundingMode) {
+    if (scale < 0) {
+      throw new IllegalArgumentException("scale must not be negative: " + scale);
+    }
+    Objects.requireNonNull(roundingMode, "roundingMode");
     char c = nextToken();
     final var valueType = ValueType.of(c);
     final boolean closeString = valueType == STRING;
@@ -968,73 +925,140 @@ abstract class BaseJsonIterator implements JsonIterator {
     } else if (valueType != NUMBER) {
       throw reportError("readUnscaledAsLong", "Must be a number, string but found " + valueType);
     }
-    final boolean negative;
-    final long integer;
-    if (c == '-') {
-      negative = true;
-      integer = readLong(readChar());
+    final boolean negative = c == '-';
+    if (negative) {
+      c = readChar();
+    }
+    if (intDigit(c) == INVALID_CHAR_FOR_NUMBER) {
+      throw reportError("readUnscaledAsLong", "expected 0~9");
+    }
+    // The whole number is scanned before any digit is used, because the
+    // exponent at its end decides which digits land in the result.
+    final int first = head - 1;
+    int i = head;
+    if (c == '0') {
+      if (i < tail && intDigit(peekChar(i)) != INVALID_CHAR_FOR_NUMBER) {
+        throw reportError("readUnscaledAsLong", "leading zero is invalid");
+      }
     } else {
-      negative = false;
-      integer = readLong(c);
-      if (-integer == Long.MIN_VALUE) {
+      while (i < tail && intDigit(peekChar(i)) != INVALID_CHAR_FOR_NUMBER) {
+        ++i;
+      }
+    }
+    final int intDigits = i - first;
+    int fractionDigits = 0;
+    if (i < tail && peekChar(i) == '.') {
+      final int fractionStart = ++i;
+      while (i < tail && intDigit(peekChar(i)) != INVALID_CHAR_FOR_NUMBER) {
+        ++i;
+      }
+      fractionDigits = i - fractionStart;
+    }
+    long exponent = 0;
+    if (i < tail && (peekChar(i) == 'e' || peekChar(i) == 'E')) {
+      boolean negativeExponent = false;
+      if (++i < tail && (peekChar(i) == '-' || peekChar(i) == '+')) {
+        negativeExponent = peekChar(i++) == '-';
+      }
+      final int exponentStart = i;
+      for (int digit; i < tail && (digit = intDigit(peekChar(i))) != INVALID_CHAR_FOR_NUMBER; ++i) {
+        if (exponent < EXPONENT_LIMIT) {
+          exponent = exponent * 10 + digit;
+        }
+      }
+      if (i == exponentStart) {
+        head = i;
+        throw reportError("readUnscaledAsLong", "expected 0~9 in the exponent");
+      }
+      if (negativeExponent) {
+        exponent = -exponent;
+      }
+    }
+    head = i;
+
+    // The digits, read as one whole number, are scaled by 10^(scale + exponent
+    // - fractionDigits). That keeps the first `keep` of them, in long because
+    // the exponent can be anything.
+    final int digits = intDigits + fractionDigits;
+    final long keep = (long) digits + scale + exponent - fractionDigits;
+    final int kept = (int) Math.max(0, Math.min(keep, digits));
+    // Accumulated as a negative magnitude, which can reach Long.MIN_VALUE.
+    long value = 0;
+    for (int d = 0; d < kept; ++d) {
+      value = appendDigit(value, digitAt(first, intDigits, d));
+    }
+    int nextDigit = 0;
+    boolean nonzeroAfter = false;
+    if (keep < digits) {
+      int d = (int) Math.max(0, keep);
+      if (keep >= 0) {
+        nextDigit = digitAt(first, intDigits, d++);
+      }
+      for (; d < digits && !nonzeroAfter; ++d) {
+        nonzeroAfter = digitAt(first, intDigits, d) != 0;
+      }
+    } else if (value != 0) {
+      // A nonzero value passes the long limit within 19 multiplications by 10,
+      // so 19 passes decide it whatever the exponent.
+      for (long zeros = Math.min(keep - digits, 19); zeros > 0; --zeros) {
+        value = appendDigit(value, 0);
+      }
+    }
+    if (roundsAway(roundingMode, negative, value, nextDigit, nonzeroAfter)) {
+      if (value == Long.MIN_VALUE) {
         throw reportError("readUnscaledAsLong", "value is too large for long");
       }
+      --value;
     }
-    final long unscaled;
-    if (head == tail) {
-      if (integer == 0) {
-        return 0L;
-      }
-      unscaled = scaleLong(-integer, 0, scale);
-    } else {
-      c = peekChar(head);
-      if (c == '.') {
-        unscaled = readUnscaledDigits(integer, scale);
-      } else if (c == 'e' || c == 'E') {
-        ++head;
-        final int exponent = scale + readInt();
-        unscaled = exponent < 0
-            ? reduceScale(-integer, exponent)
-            : scaleLong(-integer, 0, exponent);
-      } else if (integer == 0) {
-        if (closeString) {
-          nextToken();
-        }
-        return 0L;
-      } else {
-        unscaled = scaleLong(-integer, 0, scale);
-      }
-    }
-    if (closeString) {
-      nextToken();
+    if (closeString && nextToken() != '"') {
+      throw reportError("readUnscaledAsLong", "number string did not close with a quote");
     }
     if (negative) {
-      return unscaled;
-    } else if (unscaled == Long.MIN_VALUE) {
+      return value;
+    } else if (value == Long.MIN_VALUE) {
       throw reportError("readUnscaledAsLong", "value is too large for long");
     } else {
-      return -unscaled;
+      return -value;
     }
   }
 
-  private long reduceScale(long value, final int scaleLimit) {
-    for (int scale = 0; scale-- > scaleLimit; ) {
-      value /= 10;
-    }
-    return value;
+  /// The digit at `index` of the number's integer digits followed by its
+  /// fraction digits, skipping the decimal point between them.
+  private int digitAt(final int first, final int intDigits, final int index) {
+    return peekChar(index < intDigits ? first + index : first + index + 1) - '0';
   }
 
-  private long scaleLong(long value, int scale, final int scaleLimit) {
-    while (scale++ < scaleLimit) {
-      if (value < -922337203685477580L) { // limit / 10
-        throw reportError("readLongSlowPath", "value is too large for long");
-      }
-      value = (value << 3) + (value << 1);
-      if (value >= 0) {
-        throw reportError("readLongSlowPath", "value is too large for long");
-      }
+  private long appendDigit(final long negativeMagnitude, final int digit) {
+    if (negativeMagnitude < -922337203685477580L // Long.MIN_VALUE / 10
+        || (negativeMagnitude == -922337203685477580L && digit > 8)) {
+      throw reportError("readUnscaledAsLong", "value is too large for long");
     }
-    return value;
+    return negativeMagnitude * 10 - digit;
+  }
+
+  /// Whether the magnitude kept so far goes up by one. `nextDigit` is the first
+  /// dropped digit; `nonzeroAfter` says whether any later one is nonzero.
+  private boolean roundsAway(final RoundingMode mode,
+                             final boolean negative,
+                             final long negativeMagnitude,
+                             final int nextDigit,
+                             final boolean nonzeroAfter) {
+    final boolean dropped = nextDigit != 0 || nonzeroAfter;
+    return switch (mode) {
+      case DOWN -> false;
+      case UP -> dropped;
+      case CEILING -> dropped && !negative;
+      case FLOOR -> dropped && negative;
+      case HALF_UP -> nextDigit >= 5;
+      case HALF_DOWN -> nextDigit > 5 || (nextDigit == 5 && nonzeroAfter);
+      case HALF_EVEN -> nextDigit > 5 || (nextDigit == 5 && (nonzeroAfter || (negativeMagnitude & 1) != 0));
+      case UNNECESSARY -> {
+        if (dropped) {
+          throw reportError("readUnscaledAsLong", "value needs more decimal places than the scale");
+        }
+        yield false;
+      }
+    };
   }
 
   abstract BigDecimal parseBigDecimal(final CharBufferFunction<BigDecimal> parseChars);
