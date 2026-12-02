@@ -17,10 +17,10 @@ systems.comodal.jsoniter.JIUtil,escapeQuotesChecked,RemoveConditionalMutator_ORD
 systems.comodal.jsoniter.JIUtil,escapeQuotesChecked,IncrementsMutator,SURVIVED # escape parity # line 209
 systems.comodal.jsoniter.JIUtil,escapeQuotesChecked,ConditionalsBoundaryMutator,SURVIVED # line 220
 systems.comodal.jsoniter.JIUtil,escapeQuotesChecked,RemoveConditionalMutator_ORDER_ELSE,SURVIVED # line 220
-systems.comodal.jsoniter.JIUtil,escapeQuotesRemoveNewLines,ConditionalsBoundaryMutator,SURVIVED # line 319
-systems.comodal.jsoniter.JIUtil,escapeQuotesRemoveNewLines,RemoveConditionalMutator_ORDER_IF,SURVIVED # line 319
-systems.comodal.jsoniter.JIUtil,escapeQuotesRemoveNewLines,IncrementsMutator,SURVIVED # escape parity # line 352
-systems.comodal.jsoniter.JIUtil,escapeQuotesRemoveNewLinesChecked,IncrementsMutator,SURVIVED # escape parity # line 292
+systems.comodal.jsoniter.JIUtil,escapeQuotesRemoveNewLines,ConditionalsBoundaryMutator,SURVIVED # line 318
+systems.comodal.jsoniter.JIUtil,escapeQuotesRemoveNewLines,RemoveConditionalMutator_ORDER_IF,SURVIVED # line 318
+systems.comodal.jsoniter.JIUtil,escapeQuotesRemoveNewLines,IncrementsMutator,SURVIVED # escape parity # line 351
+systems.comodal.jsoniter.JIUtil,escapeQuotesRemoveNewLinesChecked,IncrementsMutator,SURVIVED # escape parity # line 291
 systems.comodal.jsoniter.JIUtil,escapeJson,ConditionalsBoundaryMutator,SURVIVED # escaped length limit # line 118
 systems.comodal.jsoniter.JIUtil,escapeJson,RemoveConditionalMutator_ORDER_ELSE,SURVIVED # escape word loop # line 107
 systems.comodal.jsoniter.JIUtil,expand,ConditionalsBoundaryMutator,SURVIVED # escape word loop # line 135

@@ -323,6 +323,11 @@ final class TestJIUtil {
 
   @Test
   void testEscapeQuotesRemoveNewLines() {
+    assertSame("", JIUtil.escapeQuotesRemoveNewLines(""));
+    assertSame("", JIUtil.escapeQuotesRemoveNewLinesChecked(""));
+    assertSame("", JIUtil.escapeQuotes(""));
+    assertSame("", JIUtil.escapeQuotesChecked(""));
+
     var json = "{\"hello\":\n \"world\"\r}";
     var expected = "{\\\"hello\\\": \\\"world\\\"}";
     assertEquals(expected, JIUtil.escapeQuotesRemoveNewLines(json));

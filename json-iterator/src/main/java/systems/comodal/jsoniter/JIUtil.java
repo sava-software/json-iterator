@@ -277,8 +277,7 @@ public final class JIUtil {
 
   public static String escapeQuotesRemoveNewLinesChecked(final String str) {
     final int len = str.length();
-    int from = 0;
-    do {
+    for (int from = 0; from < len; ++from) {
       final char c = str.charAt(from);
       if (c == '"') {
         int i = from - 1;
@@ -303,7 +302,7 @@ public final class JIUtil {
       } else if (c == '\n' || c == '\r') {
         return escapeQuotesRemoveNewLines(str, from);
       }
-    } while (++from < len);
+    }
     return str;
   }
 
