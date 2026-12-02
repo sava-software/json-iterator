@@ -261,4 +261,19 @@ final class TestMultiByteScanEdges {
     assertEquals(2, n[0]);
     assertSame(seen[0], seen[1], "the reusable field buffer was reallocated for a name that already fit");
   }
+
+  /// The decode buffer grows while the number is read, so the buffer handed to
+  /// the BigDecimal constructor has to be the grown one.
+  @Test
+  void test_big_decimal_read_from_a_buffer_that_grows() {
+    final String[] numbers = {"10", "12.5", "-123.456e7", "1".repeat(65), "0.000000000123456789"};
+    for (int bufferLength = 1; bufferLength <= 9; ++bufferLength) {
+      for (final var number : numbers) {
+        final byte[] json = number.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        final var expected = new java.math.BigDecimal(number);
+        assertEquals(expected, JsonIterator.parse(json, bufferLength).readBigDecimal(), number);
+        assertEquals(0, expected.compareTo(JsonIterator.parse(json, bufferLength).readBigDecimalDropZeroes()), number);
+      }
+    }
+  }
 }

@@ -239,4 +239,29 @@ final class TestFloat {
     assertEquals("readNumberOrNumberString", ex.op());
     assertTrue(ex.getMessage().contains("BOOLEAN"), ex.getMessage());
   }
+
+  /// Longer than the decode buffer a byte source starts with, which has to grow
+  /// while the number is read.
+  @Test
+  void testBigDecimalLongerThanTheStartingBuffer() {
+    // each number, and what readBigDecimalDropZeroes gives without its trailing
+    // fraction zeros
+    final String[][] numbers = {
+        {"1".repeat(65), "1".repeat(65)},
+        {"-" + "9".repeat(70), "-" + "9".repeat(70)},
+        {"12345678901234567890123456789012345678901234567890.12345678901234567890",
+            "12345678901234567890123456789012345678901234567890.1234567890123456789"},
+        {"0." + "0".repeat(80) + "1", "0." + "0".repeat(80) + "1"},
+        {"1." + "5".repeat(70) + "000", "1." + "5".repeat(70)},
+        {"115792089237316195423570985008687907853269984665640564039457584007913129639935",
+            "115792089237316195423570985008687907853269984665640564039457584007913129639935"}};
+    for (final var number : numbers) {
+      final var expected = new BigDecimal(number[0]);
+      assertEquals(expected, factory.create(number[0]).readBigDecimal(), number[0]);
+      assertEquals(expected, factory.create('"' + number[0] + '"').readBigDecimal(), number[0]);
+      assertEquals(new BigDecimal(number[1]), factory.create(number[0]).readBigDecimalDropZeroes(), number[0]);
+    }
+    final var exponent = "1.5" + "0".repeat(100) + "e-3";
+    assertEquals(new BigDecimal(exponent), factory.create(exponent).readBigDecimal());
+  }
 }

@@ -595,7 +595,9 @@ class BytesJsonIterator extends BaseJsonIterator {
 
   @Override
   final BigDecimal parseBigDecimal(final CharBufferFunction<BigDecimal> parseChars) {
-    return parseChars.apply(charBuf, 0, parseNumber());
+    // Parse first: it can replace charBuf with a larger one.
+    final int len = parseNumber();
+    return parseChars.apply(charBuf, 0, len);
   }
 
   private int parseMultiByteString(int j) {
