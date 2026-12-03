@@ -1,5 +1,32 @@
 # Changelog
 
+## [25.4.0](https://github.com/sava-software/json-iterator/compare/25.3.2...25.4.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* **jsoniter:** readBigDecimalDropZeroes reads a number with an exponent as written. It used to call stripTrailingZeros when the exponent ended in 0, so 100e10 read as 1E+12 and now reads as 1.00E+12, the same value. Call stripTrailingZeros() on the result to get the old form.
+* **jsoniter:** readUnscaledAsLong throws IllegalArgumentException for a negative scale, before reading anything. Negative scales were never documented and gave inconsistent results: at scale -1, 7 read as 7 but 1e2 as 10. JsonIterator also gains an abstract method, so a class outside the library that implements it must add the new overload.
+
+### Features
+
+* **jsoniter:** add rounding to readUnscaledAsLong and reject negative scales ([ab8bde0](https://github.com/sava-software/json-iterator/commit/ab8bde0cd70373128c644f1adc37217a7e26ee1f))
+
+
+### Bug Fixes
+
+* **build:** upgrade to Gradle 9.9 and scope plugin repositories ([0594e6a](https://github.com/sava-software/json-iterator/commit/0594e6a2541c24f02355d23aec4ada33db436f26))
+* **ci:** restrict workflow token permissions ([d55b7cb](https://github.com/sava-software/json-iterator/commit/d55b7cb07ee7873bf12e29dabee9f11cd28a2ec3))
+* **jsoniter:** accept an empty string in escapeQuotesRemoveNewLinesChecked ([b2b7408](https://github.com/sava-software/json-iterator/commit/b2b7408c63e6cb10264218e443680c91b6bc4a83))
+* **jsoniter:** escape very long strings whose escaped result fits in a Java string ([3eca3fb](https://github.com/sava-software/json-iterator/commit/3eca3fb76258e5f1a45df42f3a6f418c8dba8229))
+* **jsoniter:** read numbers longer than 64 characters with readBigDecimal from bytes ([0005955](https://github.com/sava-software/json-iterator/commit/0005955667ab22211f5d7f7a2be8122922e6b176))
+* **jsoniter:** read numbers with an exponent as written in readBigDecimalDropZeroes ([415ae85](https://github.com/sava-software/json-iterator/commit/415ae856f4cdadc1915ae6201ee04c44250d292b))
+
+
+### Performance Improvements
+
+* **jsoniter:** size escapeJson's output first, then expand it in place ([3eca3fb](https://github.com/sava-software/json-iterator/commit/3eca3fb76258e5f1a45df42f3a6f418c8dba8229))
+
 ## [25.3.2](https://github.com/sava-software/json-iterator/compare/25.3.1...25.3.2) (2026-08-17)
 
 
