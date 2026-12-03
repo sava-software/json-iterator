@@ -54,7 +54,7 @@ pluginManagement {
 }
 
 plugins {
-  id("software.sava.build") version "21.8.9"
+  id("software.sava.build") version "21.8.11"
 }
 
 javaModules {
