@@ -88,7 +88,9 @@ hardening {
     // the integer readers accumulate digit-at-a-time, a separate path from the
     // double token scan
     targetClass = "systems.comodal.jsoniter.NumberFuzz"
-    maxLen = 64
+    // past the 64-char buffer the byte readers start with, so the inputs reach
+    // its growth (a stale buffer there went unseen while this was 64)
+    maxLen = 256
     seedCorpus = layout.projectDirectory.dir("src/test/resources/fuzz/number")
   }
   fuzz.register("instant") {

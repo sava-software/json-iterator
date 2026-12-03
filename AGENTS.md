@@ -546,7 +546,11 @@ on the chars path. A scan-path change that passes a smoke test can still be badl
   2026-08-16 one ran on a contended machine. Budget accordingly: more time buys
   almost nothing on instant and number, and new coverage there needs a harness or
   oracle change rather than a longer run — which is exactly what the non-UTF-8
-  invariant was.
+  invariant was. `fuzzNumber` had such a change on 2026-12-02: it now also checks
+  `readUnscaledAsLong` against `BigDecimal` and `readBigDecimalDropZeroes`, and its
+  `maxLen` went from 64 to 256, past the byte readers' 64-char starting buffer. It
+  reached 688/1678 in 300s, so compare later `fuzzNumber` runs with that, not with
+  the figures above.
   **Width is deliberately 1.** Those per-target figures were measured with one
   target on the machine at a time, so a campaign that widens `fuzzAll` is not
   comparable against them — libFuzzer's exec rate, and therefore its coverage
