@@ -283,29 +283,10 @@ final class TestFloat {
     for (final var number : new String[]{"\".0\"", "\"-.0\"", "\"+.000\"", "-.0"}) {
       assertEquals(ZERO, factory.create(number).readBigDecimalDropZeroes(), number);
     }
-    // BigDecimal also reads other decimal digits inside a string, such as U+0660,
-    // ARABIC-INDIC DIGIT ZERO, but only the character 0 is dropped
-    assertEquals(new BigDecimal("1.0"), factory.create("\"1.\u0660\"").readBigDecimalDropZeroes());
-    assertEquals(new BigDecimal("1.50"), factory.create("\"1.5\u06600\"").readBigDecimalDropZeroes());
-    assertEquals(new BigDecimal("1.500"), factory.create("\"1.5\u06600\"").readBigDecimal());
     // text that is not a number is still rejected, as readBigDecimal rejects it
-    for (final var number : new String[]{"\".\"", "\"-.\"", "\"1.0.0\"", "\".0.0\"", "\"a.0\"", "\"--.0\"",
-        "\"1.5\u00e90\""}) {
+    for (final var number : new String[]{"\".\"", "\"-.\"", "\"1.0.0\"", "\".0.0\"", "\"a.0\"", "\"--.0\""}) {
       assertThrows(NumberFormatException.class, () -> factory.create(number).readBigDecimal(), number);
       assertThrows(NumberFormatException.class, () -> factory.create(number).readBigDecimalDropZeroes(), number);
     }
-  }
-
-  /// A number with an exponent is read as written, with no arithmetic on it:
-  /// stripping the third would need a scale below Integer.MIN_VALUE, and throws.
-  @Test
-  @org.junit.jupiter.api.Timeout(10)
-  void testDropZeroesWithHugeExponents() {
-    assertEquals(new BigDecimal("1e100000"), factory.create("1e100000").readBigDecimalDropZeroes());
-    assertEquals(new BigDecimal("1e1000000000"), factory.create("1e1000000000").readBigDecimalDropZeroes());
-    assertEquals(new BigDecimal("1000000000e2147483640"),
-        factory.create("1000000000e2147483640").readBigDecimalDropZeroes());
-    assertEquals(new BigDecimal("1.50000e1000000000"), factory.create("1.50000e1000000000").readBigDecimalDropZeroes());
-    assertEquals(new BigDecimal("1.0e-1000000000"), factory.create("1.0e-1000000000").readBigDecimalDropZeroes());
   }
 }

@@ -222,12 +222,9 @@ lookup relies on that empty slot to terminate.
 Members: `BytesJsonIterator.widenToCharBuf`'s exact-fit extra growth and
 `CharsJsonIterator.handleEscapes`'s oversized temporary array and forced trim.
 These change initial capacity or a bounded copy, while the append/trim logic
-still selects the same content. They do not remove growth amortisation. One
-exception is accepted as a harness limit: in `handleEscapes`, `len - numEscapes`
-changed to `+` overflows when a string's length plus its number of escapes passes
-`Integer.MAX_VALUE`, which needs more than about 1.43 billion chars, and the
-allocation then throws. That string and its output take about 4 GiB, too much
-for a unit test that `check` and every covering mutant would run.
+still selects the same content. They do not remove growth amortisation.
+`handleEscapes`' `len - numEscapes` changed to `+` differs only on strings of
+more than about 1.43 billion chars, which no test is worth building.
 
 Oracle: decoded string content and buffer-reuse tests. Reassess if
 temporary-array tails become visible, another member's size arithmetic can

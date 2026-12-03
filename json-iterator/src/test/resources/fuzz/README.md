@@ -9,9 +9,8 @@ Seeds exist for content a from-scratch mutator takes a long time to assemble:
 escapes, multibyte runs, surrogate pairs, and boundary numbers (`json`);
 subnormal/overflow/rounding boundaries (`double`); integer overflow edges,
 quoted forms, exponents, halfway values, fraction zeros before an exponent, a
-quoted `.0`, a huge exponent on trailing zeros, a number followed by a comma and
-a number longer than the readers' 64-char starting buffer (`number`); ISO and
-RFC-1123 shapes (`instant`).
+quoted `.0`, a number followed by a comma and a number longer than the readers'
+64-char starting buffer (`number`); ISO and RFC-1123 shapes (`instant`).
 
 Promoted fuzz findings are committed as `regression-<what-it-pins>` alongside
 a named regression unit test (HARDENING.md: a crash fixed without both is a
