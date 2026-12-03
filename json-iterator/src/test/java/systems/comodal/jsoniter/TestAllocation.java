@@ -5,6 +5,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.lang.management.ManagementFactory;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -140,6 +142,34 @@ final class TestAllocation {
         allocated > 0 && allocated <= 8192,
         "129 lengthening field names allocated " + allocated
             + " bytes; doubling headroom costs about 900, exact sizing about 33000");
+  }
+
+  /// readBigDecimalDropZeroes drops the zeros at the end of a fraction from the
+  /// text, so they are never converted. Converting them and stripping afterwards
+  /// gives the same result, but allocates for every digit and takes time that
+  /// grows with the square of their number. Any result object may be returned,
+  /// so there is no lower bound.
+  @Test
+  void test_drop_zeroes_does_not_parse_the_dropped_zeros() {
+    final byte[] json = ("1." + "0".repeat(20_000)).getBytes(StandardCharsets.US_ASCII);
+    // a decode buffer that already fits, so only the result is allocated
+    final var ji = JsonIterator.parse(json, json.length);
+    assertEquals(BigDecimal.ONE, ji.reset(json).readBigDecimalDropZeroes());
+    final long allocated = minAllocated(() -> referenceSink = ji.reset(json).readBigDecimalDropZeroes());
+    assertTrue(
+        allocated <= 1024,
+        "reading 1. and 20,000 zeros allocated " + allocated
+            + " bytes; the result alone is 40 bytes, converting every zero and stripping them about 800 KB");
+
+    // A number made only of zeros is zero, so nothing is converted at all.
+    final byte[] zeros = ('"' + "0".repeat(20_000) + '"').getBytes(StandardCharsets.US_ASCII);
+    final var zerosIterator = JsonIterator.parse(zeros, zeros.length);
+    assertEquals(BigDecimal.ZERO, zerosIterator.reset(zeros).readBigDecimalDropZeroes());
+    final long allocatedForZeros = minAllocated(() -> referenceSink = zerosIterator.reset(zeros).readBigDecimalDropZeroes());
+    assertTrue(
+        allocatedForZeros <= 1024,
+        "reading a string of 20,000 zeros allocated " + allocatedForZeros
+            + " bytes; converting them allocates for every digit");
   }
 
   @Test

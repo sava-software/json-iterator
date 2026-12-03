@@ -26,34 +26,49 @@ abstract class BaseJsonIterator implements JsonIterator {
 
   private static final CharBufferFunction<BigDecimal> READ_BIG_DECIMAL_FUNCTION = (chars, offset, len) -> len == 0 ? null : new BigDecimal(chars, offset, len);
 
-  private static final CharBufferFunction<BigDecimal> READ_BIG_DECIMAL_DROP_TRAILING_ZEROES_FUNCTION = (chars, offset, len) -> {
-    if (len == 1) {
-      return chars[offset] == '0'
-          ? BigDecimal.ZERO
-          : new BigDecimal(chars, offset, len);
-    } else if (len == 0) {
+  /// Drops the `0`s at the end of the fraction from the text before converting
+  /// it, so they are never converted. Anything that would need arithmetic on the
+  /// value is left to the caller's `stripTrailingZeros`: a number with an
+  /// exponent, or without a decimal point, is read as written.
+  private static BigDecimal dropFractionZeros(final char[] chars, final int offset, final int len) {
+    if (len == 0) {
       return null;
     }
-    int pos = (offset + len) - 1;
-    if (chars[pos] != '0') {
+    int last = offset + len - 1;
+    if (chars[last] != '0') {
+      // nothing to drop, so nothing else to look at
       return new BigDecimal(chars, offset, len);
     }
-    char c = chars[--pos];
-    while (c == '0') {
-      if (pos == offset) {
+    do {
+      if (last == offset) {
+        // only zeros, so zero, with nothing to convert
         return BigDecimal.ZERO;
       }
-      c = chars[--pos];
-    }
-    for (int j = pos; c != '.'; c = chars[--j]) {
-      if ((c == 'e') || (c == 'E')) {
-        return new BigDecimal(chars, offset, len).stripTrailingZeros();
-      } else if (j == offset) { // Not a decimal
+    } while (chars[--last] == '0');
+    // the zeros after last cannot be an exponent or a point
+    int dot = -1;
+    for (int i = offset; i <= last; ++i) {
+      final char c = chars[i];
+      if (c == 'e' || c == 'E' || (c == '.' && dot >= 0)) {
+        // read as written, and a second point is left for BigDecimal to reject
         return new BigDecimal(chars, offset, len);
+      } else if (c == '.') {
+        dot = i;
       }
     }
-    return new BigDecimal(chars, offset, (pos + 1) - offset);
-  };
+    if (dot < 0) {
+      return new BigDecimal(chars, offset, len);
+    }
+    if (last > dot) {
+      return new BigDecimal(chars, offset, last + 1 - offset);
+    }
+    // Only zeros followed the point. With no digit before it either, as in ".0",
+    // "-.0" or "+.0", the value is zero and the text left would not parse.
+    final int intLength = dot - offset;
+    return intLength == 0 || (intLength == 1 && (chars[offset] == '-' || chars[offset] == '+'))
+        ? BigDecimal.ZERO
+        : new BigDecimal(chars, offset, intLength);
+  }
 
   private static final CharBufferFunction<BigInteger> READ_BIG_INTEGER_FUNCTION = (chars, offset, len) -> new BigInteger(new String(chars, offset, len));
 
@@ -885,7 +900,9 @@ abstract class BaseJsonIterator implements JsonIterator {
 
   @Override
   public final BigDecimal readBigDecimalDropZeroes() {
-    return readBigDecimal(READ_BIG_DECIMAL_DROP_TRAILING_ZEROES_FUNCTION);
+    // Referenced here rather than from a static field: PIT does not mutate a
+    // private method or lambda that only this class's static initializer reaches.
+    return readBigDecimal(BaseJsonIterator::dropFractionZeros);
   }
 
   private BigDecimal readBigDecimal(final CharBufferFunction<BigDecimal> parseChars) {

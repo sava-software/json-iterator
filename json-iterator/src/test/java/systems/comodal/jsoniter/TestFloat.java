@@ -264,4 +264,48 @@ final class TestFloat {
     final var exponent = "1.5" + "0".repeat(100) + "e-3";
     assertEquals(new BigDecimal(exponent), factory.create(exponent).readBigDecimal());
   }
+
+  @Test
+  void testDropZeroesReadsOnlyWhatItKeeps() {
+    // the Javadoc's examples
+    assertEquals(new BigDecimal("123.45"), factory.create("123.4500").readBigDecimalDropZeroes());
+    assertEquals(new BigDecimal("123"), factory.create("123.000").readBigDecimalDropZeroes());
+    assertEquals("1.50E+10", factory.create("1.50e10").readBigDecimalDropZeroes().toString());
+    assertEquals(new BigDecimal("1200"), factory.create("1200").readBigDecimalDropZeroes());
+    // with an exponent, read as written, whatever the exponent ends with
+    for (final var number : new String[]{"1.5000E2", "1.50e10", "1.50E10", "1500e-2", "1.5000e-3", "-1.2300E1", "0e10", "0.000e2",
+        "-0.0E+5", "10e0", "1e10", "1.5E2", "\"1.5000e-3\""}) {
+      final var written = number.replace("\"", "");
+      assertEquals(new BigDecimal(written), factory.create(number).readBigDecimalDropZeroes(), number);
+    }
+    // Only zeros after the point, and no digit before it: the text that is left,
+    // ".", "-." or "+.", would not parse, but the value is zero
+    for (final var number : new String[]{"\".0\"", "\"-.0\"", "\"+.000\"", "-.0"}) {
+      assertEquals(ZERO, factory.create(number).readBigDecimalDropZeroes(), number);
+    }
+    // BigDecimal also reads other decimal digits inside a string, such as U+0660,
+    // ARABIC-INDIC DIGIT ZERO, but only the character 0 is dropped
+    assertEquals(new BigDecimal("1.0"), factory.create("\"1.\u0660\"").readBigDecimalDropZeroes());
+    assertEquals(new BigDecimal("1.50"), factory.create("\"1.5\u06600\"").readBigDecimalDropZeroes());
+    assertEquals(new BigDecimal("1.500"), factory.create("\"1.5\u06600\"").readBigDecimal());
+    // text that is not a number is still rejected, as readBigDecimal rejects it
+    for (final var number : new String[]{"\".\"", "\"-.\"", "\"1.0.0\"", "\".0.0\"", "\"a.0\"", "\"--.0\"",
+        "\"1.5\u00e90\""}) {
+      assertThrows(NumberFormatException.class, () -> factory.create(number).readBigDecimal(), number);
+      assertThrows(NumberFormatException.class, () -> factory.create(number).readBigDecimalDropZeroes(), number);
+    }
+  }
+
+  /// A number with an exponent is read as written, with no arithmetic on it:
+  /// stripping the third would need a scale below Integer.MIN_VALUE, and throws.
+  @Test
+  @org.junit.jupiter.api.Timeout(10)
+  void testDropZeroesWithHugeExponents() {
+    assertEquals(new BigDecimal("1e100000"), factory.create("1e100000").readBigDecimalDropZeroes());
+    assertEquals(new BigDecimal("1e1000000000"), factory.create("1e1000000000").readBigDecimalDropZeroes());
+    assertEquals(new BigDecimal("1000000000e2147483640"),
+        factory.create("1000000000e2147483640").readBigDecimalDropZeroes());
+    assertEquals(new BigDecimal("1.50000e1000000000"), factory.create("1.50000e1000000000").readBigDecimalDropZeroes());
+    assertEquals(new BigDecimal("1.0e-1000000000"), factory.create("1.0e-1000000000").readBigDecimalDropZeroes());
+  }
 }

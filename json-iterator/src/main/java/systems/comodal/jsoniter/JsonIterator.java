@@ -545,7 +545,12 @@ public interface JsonIterator {
 
   BigDecimal readBigDecimal();
 
-  /// Drops trailing decimal zeroes.
+  /// Reads like [#readBigDecimal()], without the `0`s at the end of the fraction
+  /// as written: `123.4500` reads as `123.45` and `123.000` as `123`. They are
+  /// dropped from the text before it is converted, so they are never converted.
+  /// A number written with an exponent, or without a decimal point, is read as
+  /// written: `1.50e10` reads as `1.50E+10` and `1200` as `1200`. Call
+  /// [BigDecimal#stripTrailingZeros()] on the result to drop those zeros too.
   BigDecimal readBigDecimalDropZeroes();
 
   /// Reads a number, or a string holding just a number, as a fixed-point `long`:

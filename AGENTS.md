@@ -313,10 +313,10 @@ digest gate. Repository-specific facts and qualifications follow outside the blo
   from parsed chars but do no arithmetic on them. Left off; re-trial if Big
   arithmetic is introduced. Each run re-checks that from the other direction by
   scanning the recompiled constant pools, and is **silent on all three suites**:
-  every Big reference in main is a constructor, `stripTrailingZeros()`, or
-  `BigDecimal.ZERO`. Do *not* add a `declineMutator(...)` to memorialize that — a
-  decline is reported stale when nothing is left to suppress, so it would add a
-  warning rather than silence one. It becomes the right artifact only if Big
+  every Big reference in main is a constructor or `BigDecimal.ZERO`. Do *not* add
+  a `declineMutator(...)` to memorialize that — a decline is reported stale when
+  nothing is left to suppress, so it would add a warning rather than silence one.
+  It becomes the right artifact only if Big
   arithmetic lands, the scan fires, and a trial then measures it not worth
   enabling. Fluent calls returning their receiver are expressions, invisible to
   `VoidMethodCallMutator`: trialed `EXPERIMENTAL_NAKED_RECEIVER` on 2026-07-22 —
