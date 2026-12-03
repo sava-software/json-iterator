@@ -219,16 +219,20 @@ lookup relies on that empty slot to terminate.
 
 ### Allocation routing in iterator support paths
 
-Members: `BaseJsonIterator.contextWindow`'s initial `StringBuilder` capacity
-arithmetic, `BytesJsonIterator.widenToCharBuf`'s exact-fit extra growth, and
+Members: `BytesJsonIterator.widenToCharBuf`'s exact-fit extra growth and
 `CharsJsonIterator.handleEscapes`'s oversized temporary array and forced trim.
 These change initial capacity or a bounded copy, while the append/trim logic
-still selects the same content. They do not remove growth amortisation.
+still selects the same content. They do not remove growth amortisation. One
+exception is accepted as a harness limit: in `handleEscapes`, `len - numEscapes`
+changed to `+` overflows when a string's length plus its number of escapes passes
+`Integer.MAX_VALUE`, which needs more than about 1.43 billion chars, and the
+allocation then throws. That string and its output take about 4 GiB, too much
+for a unit test that `check` and every covering mutant would run.
 
-Oracle: error-context text, decoded string content and buffer-reuse tests.
-Reassess if builder capacity becomes a reported value, temporary-array tails
-become visible, size arithmetic can overflow for reachable inputs, or these
-changes remove an allocation contract rather than a sizing hint.
+Oracle: decoded string content and buffer-reuse tests. Reassess if
+temporary-array tails become visible, another member's size arithmetic can
+overflow for reachable inputs, or these changes remove an allocation contract
+rather than a sizing hint.
 
 ### Truncated literal loops
 
@@ -537,7 +541,7 @@ are not accepted as liveness merely because they race the watchdog.
 - `BytesJsonIterator.skipPastMultiByteEndQuote` (`MathMutator`, one line-less key
   over every arithmetic mutant in the method; admitted 2026-08-03, re-attributed
   2026-11-10): two members time out in every full run since 2026-10-28, the
-  **loop-head read** (line 746) and the **continuation-byte read** (line 800), both
+  **loop-head read** (line 748) and the **continuation-byte read** (line 802), both
   `buf[head++]` → `buf[head--]`. Reversed at the loop head, the read leaves `head` one
   *before* the byte it consumed, so a backslash's branch reads the byte in front of
   the backslash as its escape character; when that byte is one of the eight simple
@@ -550,7 +554,7 @@ are not accepted as liveness merely because they race the watchdog.
   returns at the opening quote, an observable divergence a covering test can kill, so
   the status is a test-order race in principle. Reversed at the continuation read, a
   two-byte lead's `u2` read lands back on the lead, which re-enters the same branch:
-  the same fixed point. The **escape-dispatch read** (line 753) has the mirror fixed
+  the same fixed point. The **escape-dispatch read** (line 755) has the mirror fixed
   point — reversed, it lands on the backslash's own index, and the eight simple
   escapes spin while `\u` steps forward and hands `JHex.decode` the backslash, which
   throws — and reads `KILLED` today because a `\uXXXX` covering input reaches it

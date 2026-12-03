@@ -103,7 +103,9 @@ abstract class BaseJsonIterator implements JsonIterator {
     final int from = Math.max(0, pos - ERROR_CONTEXT_RADIUS);
     // in long: near the end of a 2 GB buffer, pos + radius passes Integer.MAX_VALUE
     final int to = (int) Math.min(tail, (long) pos + ERROR_CONTEXT_RADIUS);
-    final var context = new StringBuilder(2 + (to - from));
+    // The window, the marker and two ellipses at most. A constant: a capacity
+    // worked out from the positions can wrap negative past 1 GB.
+    final var context = new StringBuilder(2 * ERROR_CONTEXT_RADIUS + 3);
     if (from > 0) {
       context.append('…');
     }

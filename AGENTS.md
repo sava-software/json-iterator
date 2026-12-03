@@ -198,10 +198,11 @@ digest gate. Repository-specific facts and qualifications follow outside the blo
 - **Suite choice is reachability, not habit.** `pitestNumbers` mutates
   `DoubleParser`; `pitestUtil` mutates `JHex`/`JIUtil`/`InstantParser`/
   `FieldMatcher`; `pitestIterator` mutates everything else. PIT's own `Total`
-  line read 18 s for `util` (420 mutants) and 73 to 81 s for `iterator` (1984)
-  on 2026-12-02, on a machine busy with other work, and 23 s for `numbers` (326)
-  on 2026-11-10, all on PIT 1.30.2; Gradle adds its startup on top. Read a "faster without narrower" run against these
-  figures. Whether a
+  line read 18 s for `util` (420 mutants) and 73 to 99 s for `iterator` (2030)
+  on 2026-12-02, and 23 s for `numbers` (326) on 2026-11-10, all on PIT 1.30.2;
+  Gradle adds its startup on top. Other runs that day took up to 140 s for
+  `iterator` and 37 s for `util` on a machine busy with other work. Read a "faster without narrower" run against
+  these figures. Whether a
   sava-build bump owes them is
   sava-build's rule, in its README ("Upgrading the plugin") and HARDENING.md
   (Lifecycle) at the new pin: it is decided from the files that changed between
