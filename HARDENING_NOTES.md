@@ -185,8 +185,7 @@ advisory. Whole-population `mutationOwnershipAudit` **fails**: it enumerates
 every compiled production class and throws on an unowned class, a reason-less
 decline, or a decline gone stale. It is a mandatory leg of `hardeningCertify`
 and reachable from neither `check` nor `qualityGate`, so run it directly when
-changing a glob; it reads `35 production class(es) owned, 1 explicitly
-declined` today. These notes do not waive it — the `PowersOfFive`
+changing a glob. These notes do not waive it — the `PowersOfFive`
 `declineExclusionAudit` is what keeps the population complete, not merely what
 silences a warning. Widening a glob without reading its output is how this
 list goes stale.
