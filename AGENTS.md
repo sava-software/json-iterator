@@ -53,8 +53,9 @@ update procedure; what it cannot know about this repo:
   builds its Central bundle locally, unsigned, when a change might reach that path.
 - **Regenerate from the root, then from `-p jmh`.** Only the jmh build meets JMH's
   generators, asm 9.0, the two plugin markers (`feature.jmh`'s and `me.champeau.jmh`'s),
-  the jmh plugin's jar and module pins, and jmh-core 1.37 with its chain: jopt-simple
-  5.0.4's scope, commons-math3 3.6.1 and its parents commons-parent 39 and apache 16. The
+  the jmh plugin's jar and module pins, and jmh-core 1.37 with its chain, admitted by
+  checksum entries: jopt-simple 5.0.4, commons-math3 3.6.1 and its parents
+  commons-parent 39 and apache 16. The
   root's write run and `check` pass without every one of them, so a trim is proven only
   when `-p jmh check jmhJar` has passed too. The policy covers JMH 1.37 alone: through JMH
   1.36's jmh-core, `-PjmhVersion=1.36` also meets three old releases under keys that must
@@ -65,9 +66,13 @@ update procedure; what it cannot know about this repo:
   git history, its rule, list line and keyring block together (`git show <trim commit>
   -- gradle/verification-metadata.xml gradle/verification-keyring.keys
   gradle/verification/version-scoped-keys.txt | git apply -R` reverses everything that
-  commit dropped, so keep only that key's rule, list line and block and review the result;
-  c99be45 is the trim that dropped JMH 1.36's chain), never from a write run, which
-  consults key servers and writes the key back in shapes the guard refuses.
+  commit dropped, so keep only that key's rule, list line and block and review the result),
+  never from a write run, which consults key servers and writes the key back in shapes
+  the guard refuses. For a key that must not vouch, what comes back is its checksum
+  entries and its block. A trim older than the conversion took a rule instead, which the
+  guard refuses: of JMH 1.36's chain, which c99be45 trimmed, history gives only the
+  keyring blocks, and each file is held to what sava-build's README ("Adopting and
+  updating", step 2) asks of a release this policy has never trusted.
 - **Entries a warm write run never names; keep them through a trim.** The
   `gradle:gradle` rule (the Gradle sources zip IntelliJ fetches, under Gradle Inc.'s
   current signing subkey) and the jmh plugin's `-sources.jar` pin are IDE-only: only an
@@ -77,16 +82,23 @@ update procedure; what it cannot know about this repo:
   `org.jetbrains.kotlin` rule, so that rule stays through a trim although no
   command-line run meets it. The plugin sits on the jmh build's classpath
   alone, since sava-build does not put it on the root's settings classpath, so only a
-  sync of `jmh/` opened as its own IntelliJ project reaches the second. A refusal shows
+  sync of `jmh/` opened as its own IntelliJ project reaches the second. The
+  `-sources.jar` entries of the modules whose keys must not vouch are met by no
+  command-line build either, and by a sync only where the module is on a class path the
+  IDE reads: the only runs that ask for them are the scratch builds of sava-build's
+  README ("Adopting and updating", step 2), one for each repositories block, and no
+  single one asks for all of them. A refusal shows
   in the sync output. No IDE sync is owed after a policy change, and a session does not
   ask for one: one that removes or narrows either entry or the Kotlin rule, moves the
-  plugin's pins without its sources jar's, or bumps the wrapper says so in its report
+  plugin's pins without its sources jar's, changes the sources entry of a module whose
+  key must not vouch, or bumps the wrapper says so in its report
   (sava-build's README, the closing paragraph of
   "Adopting and updating"). The
   `org.ow2:ow2:1.5` POM pin is cold-only: asm 9.0, which only the jmh build resolves,
   names that unsigned parent, and Gradle reads it only while no parsed asm 9.0 metadata
   is cached, so only `-p jmh` from an empty `GRADLE_USER_HOME` exercises it. A trim's
-  proof, a write run that changes nothing, cannot see a cold-only entry go missing, so
+  proof, a write run that changes nothing but what it drafts for keys that must not
+  vouch, cannot see a cold-only entry go missing, so
   after a trim re-run both builds from an empty `GRADLE_USER_HOME`.
 
 To build against an unpublished sava-build change, publish sava-build to its local test
@@ -125,7 +137,7 @@ the plugin cannot know: which suite owns which class, what has been measured,
 why a mutant was accepted, and what a green gate still does not prove — the
 last of which is inventoried in `HARDENING_NOTES.md`.
 
-The block below is copied from the installed sava-build 21.8.11
+The block below is copied from the installed sava-build 21.8.12
 `hardeningAgentTemplate`; the version here is the staleness signal, so move it only after
 diffing the printed block. Its delimiters support replacement on upgrade; there is no
 digest gate. Repository-specific facts and qualifications follow outside the block.
@@ -712,8 +724,12 @@ demand, kept eleven signing keys trusted for that one run, three of them only at
 releases, and made every policy change owe a third run. Those eleven left the policy with
 it (the Kotlin rule, which the audit also met, stays for the IDE sync); the newest commit
 that `git log -S com.autonomousapps -- gradle/verification-metadata.xml` lists is that
-trim, and reverse-applying its policy hunks restores all of them. Re-declare it only once the main module
-has `requires` worth checking.
+trim. Its diff holds the rules and keyring blocks of the eight that may still vouch; take
+them from it by hand, since it no longer reverse-applies to the converted policy. The
+three trusted only at exact old releases are keys that must not vouch, whose rules the
+guard refuses, so their files come back as checksum entries, held to what sava-build's
+README ("Adopting and updating", step 2) asks of a release this policy has never trusted.
+Re-declare it only once the main module has `requires` worth checking.
 
 **Library javadoc never names downstream consumers.** This is a core library; its
 public docs must not reference consumer projects or their types (a `JupiterPrice`,
