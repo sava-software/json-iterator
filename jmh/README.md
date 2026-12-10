@@ -268,8 +268,7 @@ matters, and it is exactly the cost a benchmark score hides.
 Getting that 3% took four runs, and the three before it were wrong in instructive ways —
 they variously showed the tax at +19%, +21%, and 0%, always in rows whose error bars were
 over the contamination threshold. Two of those bogus figures reached these docs before
-being caught: the "10–20% InputStream tax" briefly written here was an artifact of
-comparing a row against a *different run's* baseline. If a row's error exceeds ~10% of its score, it is not a number; and a
+being caught. If a row's error exceeds ~10% of its score, it is not a number; and a
 mechanism invented to explain such a row (a "large-object ZGC path" was the story here)
 will sound perfectly plausible and be entirely fictional.
 

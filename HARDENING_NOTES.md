@@ -101,7 +101,8 @@ Every suite targets `systems.comodal.jsoniter.Test*` plus
 
 Fuzzing is deliberately explicit and local: `fuzzAll` derives all four
 registered targets from the registrations, so it cannot drift from a
-hand-written task list. Its receipt lands at `.pitest-history/local-fuzz.tsv`
+hand-written task list. Its receipt lands at
+`json-iterator/.pitest-history/local-fuzz.tsv`
 — deliberately outside `build/`, so it survives `clean`. It is still git-ignored
 machine-local state, so it is durable
 against the build, not against the machine. Under sava-build's
@@ -111,7 +112,7 @@ sava-build's `build/hardening/local-fuzz-runs/`, retained by the sava-build
 release owner outside the tree it certifies. A campaign run standalone from
 here is retained by nobody beyond this machine. The certification receipt also
 lands outside `build/`, at
-`.pitest-history/pitest-certification.tsv`, and survives `clean`. A new attempt
+`json-iterator/.pitest-history/pitest-certification.tsv`, and survives `clean`. A new attempt
 retains the last successful TSV with a sibling `.running` marker that makes
 it historical. Failure retains that marker with the refusal reason; success
 replaces the TSV and clears the marker. Preserve completed receipts with the
@@ -138,8 +139,11 @@ that changed since.
   2026-08-16 one ran on a contended machine. Budget accordingly: more time buys
   almost nothing on instant and number, and new coverage there needs a harness or
   oracle change rather than a longer run — which is exactly what the non-UTF-8
-  invariant was (`JsonFuzz` holds non-UTF-8 input to "the byte source must reject"; the
-  README beside the fuzz corpus has the finding behind it). `fuzzNumber` had such a change on 2026-12-02: it now also checks
+  invariant was (`JsonFuzz` holds non-UTF-8 input to "the byte source must reject", but
+  only when the walk consumed the whole document and skipped nothing at the depth
+  limit: a non-whitespace byte after the root value, or one container skipped past the
+  depth limit, exempts the entire input, by the guard around `consumedWholeDocument` in
+  `JsonFuzz`; the README beside the fuzz corpus has the finding behind it). `fuzzNumber` had such a change on 2026-12-02: it now also checks
   `readUnscaledAsLong` against `BigDecimal` and `readBigDecimalDropZeroes`, and its
   `maxLen` went from 64 to 256, past the byte readers' 64-char starting buffer. It
   reached 688/1678 in 300s, so compare later `fuzzNumber` runs with that, not with

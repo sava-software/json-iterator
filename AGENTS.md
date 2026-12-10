@@ -16,7 +16,9 @@ Build and test with `./gradlew check`. Dependencies resolve from GitHub Packages
 Before changing a dependency, a plugin pin or the verification policy, or building
 against an unpublished sava-build, read `gradle/verification/README.md`. Its rules:
 
-- Run a dependency or policy change through both builds, the root and `-p jmh`.
+- Run a dependency or policy change through both builds, the root and `-p jmh`, with
+  `--no-configuration-cache` (a reused entry resolves nothing), and after a policy edit
+  run `verificationKeyStatus` too.
 - After a write run from `-p jmh`, re-create the keyring link.
 - A key a trim dropped comes back from git history, never from a write run.
 - After a trim re-run both builds from an empty `GRADLE_USER_HOME`.
@@ -357,7 +359,9 @@ digest gate. Repository-specific facts and qualifications follow outside the blo
   change-scoped jmh A/B per benchmark discipline. Treat a *longer* fuzz run as a
   decision needing a reason, and widen it only with a fresh baseline measured at the
   same width. `HARDENING_NOTES.md` has the measurements behind the
-  budget and the width, and says which receipts to preserve with the release record.
+  budget and the width. Preserve `json-iterator/.pitest-history/local-fuzz.tsv` and
+  `json-iterator/.pitest-history/pitest-certification.tsv` with the release record before
+  a later successful run replaces them.
 - **No ArcMutate acceleration applies here.** The Sava OSS certificate is scoped
   to `software.sava.*` packages and this library's are
   `systems.comodal.jsoniter.*`, so every run is open-source PIT from scratch —
@@ -389,9 +393,9 @@ scoreboard or changing how a run is recorded.
 `-PjmhIncludes` rows, read `jmh/README.md` ("Running") for which rows each hot path needs.
 
 **Measure a same-session control.** When judging a change, measure `main` and the change
-back-to-back on the same machine in the same session. Comparing against numbers from a
-prior day, or a control measured in another session, has produced wrong verdicts
-(`jmh/README.md`, "The stream source's cost is GC, not latency").
+back-to-back on the same machine in the same session: contamination moves between rows
+from run to run (`jmh/README.md`, "Machine isolation"), so a prior day's row is not a
+control.
 
 **The criterion is free cores, not load average.** A JMH run here is single-threaded and
 needs *one* core, not an idle machine: measure, then judge by the error bars. What

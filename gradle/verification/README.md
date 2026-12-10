@@ -83,6 +83,10 @@ repo and point this build (or `jmh/`) at it — the property belongs in
 ./gradlew check -PsavaBuildLocalRepo=../sava-build/build/sava-test-repo --dependency-verification lenient
 ```
 
+For `-p jmh` give the path as an absolute one: a relative value is resolved against each
+build's own settings directory, so the jmh build and the root build it includes would
+read two different repositories (the comment in `jmh/settings.gradle.kts` says so).
+
 While set, every `software.sava.build*` plugin id resolves to the `0.0.0-test` module
 from that repo and the pinned versions are ignored (a warning is logged). That module is
 unsigned local build output, which the strict policy refuses, so every command run with
