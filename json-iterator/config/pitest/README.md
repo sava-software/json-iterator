@@ -479,6 +479,13 @@ empirical separation that guards the family:
 Measured results escape through volatile sinks. Do not weaken these bounds
 on a survivor before checking the measured call path and escape analysis.
 
+The sinks are also this repo's one candidate for state leaking between
+mutants: if an allocation-bound row ever reads `SURVIVED` against a bound you
+can reproduce by hand, compare the same scoped, history-free population with
+and without `-PisolateMutants` before touching the baseline. An
+isolation-only kill means state leaked between mutants; isolated execution is
+diagnosis, never a record.
+
 ## Timed-out mutants (audited set)
 
 `TIMED_OUT` is detected — these mutants never enter a baseline — but the
@@ -509,6 +516,9 @@ review changes to the actual loops rather than trusting a line tag.
 Skip loops that write nothing can be liveness failures; parse loops that
 append are finite when the document bound forces rejection. Finite faults
 are not accepted as liveness merely because they race the watchdog.
+
+Classify by transcribing the loop and running it, never by family
+resemblance.
 
 **iterator — cause:liveness**
 

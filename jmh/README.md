@@ -21,7 +21,7 @@ convention plugin (pinned to the published sava-build in this build's
 the JMH Gradle plugin declared beside it follows `jmh-gradle-plugin` in sava-build's
 `gradle/libs.versions.toml` instead, and the feature refuses an older one;
 `-PsavaBuildLocalRepo` overrides the feature with a local test-repo publish — see the
-root `AGENTS.md`). Every
+root's `gradle/verification/README.md`). Every
 default it sets is overridable per invocation: `-PjmhFork`, `-PjmhIncludes`,
 `-PjmhWarmupIterations`, `-PjmhWarmup`, `-PjmhIterations`,
 `-PjmhTimeOnIteration`, `-PjmhFailOnError`, `-PjmhFailFast`, `-PjmhVersion` (the JMH
@@ -90,6 +90,61 @@ saved as `build/results/jmh/output.txt`. `-PjmhFailOnError=false` turns that
 failure into a warning; `-PjmhFailFast=true` has JMH stop at the first error
 instead, which archives nothing and saves no output.
 
+**Scope the run to the change; don't default to the full suite.** A full-suite
+`-PjmhFork=3` run costs hours; a change-scoped `-PjmhIncludes` subset gives
+decision-grade rows in minutes (the 2026-07 scan-path A/B ran
+`SourceBench.(bytes_reset|chars_reset),IocBench.blockParse` — every touched hot path —
+in under five minutes per side). Pick rows by which paths the change touches:
+`bytes_reset`/`chars_reset` isolate the two source walks, `blockParse` adds real
+`readLong` volume, the dispatch rows only matter for `FieldMatcher`/chain changes.
+Reserve the full suite for API-shape verdicts that feed the migration decision
+table below.
+
+### Machine isolation
+
+"Isolation" includes the machine, not just your own processes. Check `uptime` before
+trusting a run: Spotlight indexing and a couple of open JetBrains IDEs have inflated
+`bytes_reset` on the solana document by 23% (3899 → 4818 µs) on identical code, with
+error bars to match. Note this is invisible without a same-session control row — the absolute
+number looked plausible. Contamination also moves between rows run to run (it hit
+`stream_reset` in three sessions, then `bytes_reset` in the next), so a row being clean
+last time is no reason to trust it this time.
+
+**The criterion is free cores, not load average.** A JMH run here is single-threaded and
+forks run one at a time, so it needs *one* core, not an idle machine. This box has 10
+(8 performance + 2 efficiency), and a load average is meaningless without that
+denominator — worse, during Spotlight indexing load is inflated by I/O wait rather than
+CPU (observed 2026-07-25: load 9.0 with roughly 1.6 cores actually busy, so ~8 free).
+Read per-process CPU, not just `uptime`:
+
+```sh
+uptime
+ps -Ao pcpu,comm -r | head -12
+```
+
+**A background daemon pegging one core does not invalidate a single-threaded
+microbenchmark — measure, then judge by the error bars.** Refusing to run until the
+machine is pristine costs more than it saves when eight cores are idle; the 10%-of-score
+error rule already catches contamination after the fact, and it catches it *specifically*
+rather than by proxy. What actually competes is a workload that wants many cores at once:
+your own Gradle build, a test task, a PIT suite, a second benchmark. Keep those off; let
+`spotlightknowledged.updater` have its core.
+
+Sharpen the judgment with what the run reports rather than what the machine looked like
+beforehand — an error bar over 10% of score, or the same row disagreeing across forks,
+is the signal to re-run. The known distortions still stand as priors: open JetBrains IDEs
+are the largest lever a human controls (one measured 50% → 8.5% CPU on close), and the
+23% `bytes_reset` inflation on record came from IDEs *plus* indexing on a far busier
+machine than one hot daemon.
+
+**`spotlightknowledged.updater` does not "finish" — don't wait it out.** It starts at
+boot and can sit pegged near 100% indefinitely (observed alive 11d22h *and* hot), so
+treating it as a transient burst to be waited through stalls indefinitely. If it does
+need clearing, `sudo killall spotlightknowledged.updater` (launchd respawns it) or
+suspending indexing around the run with `sudo mdutil -a -i off` … `sudo mdutil -a -i on`
+both work — but both need sudo, so they belong to the human, not the agent, and neither
+is a precondition for measuring.
+
 ## Benchmarks
 
 - **`IocBench`** — primitive comparisons over two real documents (a ~4.7 MiB
@@ -109,6 +164,20 @@ instead, which archives nothing and saves no output.
   (`byte[]`, `String`, `char[]`, `InputStream`) over one identical field-name
   walk, so each pairwise delta isolates a single cost: iterator allocation, the
   `getBytes()` encode, the char path, and the stream copy.
+
+**A benchmark's input alphabet is part of its design, not a detail.** Where a
+candidate's cost depends on a branch, the *distribution* of inputs decides whether
+that branch predicts — and a generator written for convenience will quietly pick the
+friendly distribution. `EscapeBench` originally built inputs from `'a' + rnd(26)`;
+every character landed above the `c < 0x5D` guard of a candidate lookup table, so the
+guard was always false, perfectly predicted, and the table never read. That reported a
+2.9× win for a change that is 8–9% **slower** on realistic mixed-case text. The tell
+was a third variant behaving identically to the shipped code when it should have been
+faster — a result that only makes sense if the thing being measured wasn't what the
+name said. When a candidate branches on character values, ranges, or lengths, add a
+shape whose distribution *straddles* the branch, and one at each extreme: predictable-
+true and predictable-false both flatter it, and the realistic middle is where it is
+worst.
 
 ## Data source decision table
 
@@ -177,7 +246,8 @@ iterations):
 The delta, the copy itself, is unchanged: to the byte on twitter, and to
 within 4 B on solana. Each absolute figure rose by about 10 KB per 1 s
 iteration spread over that iteration's ops: +5 B on twitter (~2,000 ops per
-iteration) and +46–50 B on solana (~200). Because that cost is fixed per
+iteration) and +46–50 B on solana (~200). Under 1.36 the fixed cost was the benchmark
+thread's per-iteration result objects, a few hundred bytes. Because that cost is fixed per
 iteration, its per-op share moves with the op count, and contention moves the
 op count: this run was on a loaded machine, and solana, whose scores erred by
 ±14–15%, read to ±7 B/op where twitter stayed within ±0.31. A delta cancels
@@ -198,7 +268,8 @@ matters, and it is exactly the cost a benchmark score hides.
 Getting that 3% took four runs, and the three before it were wrong in instructive ways —
 they variously showed the tax at +19%, +21%, and 0%, always in rows whose error bars were
 over the contamination threshold. Two of those bogus figures reached these docs before
-being caught. If a row's error exceeds ~10% of its score, it is not a number; and a
+being caught: the "10–20% InputStream tax" briefly written here was an artifact of
+comparing a row against a *different run's* baseline. If a row's error exceeds ~10% of its score, it is not a number; and a
 mechanism invented to explain such a row (a "large-object ZGC path" was the story here)
 will sound perfectly plausible and be entirely fictional.
 
@@ -411,3 +482,34 @@ if (parser.complete) {
 }
 ```
 
+## `escapeJson`: the versions turned down
+
+`AGENTS.md` ("Settled design decisions") holds the choice and its own measurements.
+Below, "the previous version" is `EscapeBench.charsNoGuards` and "this one" is
+`EscapeBench.current`.
+
+- **Why this table and not the one rejected on 2026-07-25:** that one tested
+  `c < SPECIAL.length && SPECIAL[c]`. It was 2.9× faster than three comparisons on
+  all-lowercase text, where its range check is always false, but 8–9% slower on
+  realistic mixed-case text, where that check is an unpredictable branch. This one
+  limits the index with `Math.min(c, 0xFF)` instead, and takes half the previous
+  version's time on both kinds of text. Any new proposal needs a measurement on a
+  realistic alphabet (`mixed_long`), not just `clean_long`. The branchless
+  `c < 0x20 | c == '"' | c == '\\'` was no better than the short-circuit form
+  (269.8 vs 268.5 ns).
+- **The eight-byte version was turned down:** it takes 54% less time than the previous
+  version on generated JSON and 61% less with few escapes, but adds 138 lines of code
+  to the previous version where this one adds 43 (not counting blank lines, comments
+  or imports). It has separate paths for Latin-1, for wider text and for results near
+  the array limit, and relies on overlapping writes that only padding keeps safe, on
+  `VarHandle` and `MemorySegment`, on the deprecated `String.getBytes(int, int,
+  byte[], int)`, and on big-endian code that couldn't be run here. Reconsider it only
+  if escaping long strings, especially JSON, becomes a main use.
+- **Also turned down, from the 3-fork first stage:** recording the escape positions in
+  `long` bit masks was faster on realistic text but 34% slower than the previous
+  version on a string made only of quotes, over the 10% limit set beforehand. Counting
+  the escapes first and then allocating exactly the right size (the rest of the
+  algorithm unchanged) took 51% longer with few escapes and 22% longer on the 2,048
+  characters of generated JSON. The four other versions that changed only how the
+  buffer is sized or grown were at most 12% faster and at most 10% slower than the
+  previous version on realistic text.

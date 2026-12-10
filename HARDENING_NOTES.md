@@ -119,11 +119,38 @@ release record before a later successful run replaces them. The installed
 `hardeningHelp` owns the receipt schemas and marker-state details. The recorded
 release budget is
 `-PmaxFuzzTime=600` per target; the saturation measurement behind that number
-is in `AGENTS.md`, and three of the four targets buy no new coverage past it.
+is below, and three of the four targets buy no new coverage past it.
 There is no GitHub fuzz workflow: `.github/workflows/fuzz.yml` was deleted on
 2026-08-03, so a campaign happens only when someone runs one. Between
 campaigns, `check`'s seed replay guards inputs already found — never the code
 that changed since.
+
+- **Three of the four targets are effectively saturated; don't budget hours of
+  wall clock.** Re-measured 2026-08-16 at 600s per target, width 1, 339M
+  executions total, zero findings: `fuzzJson` 502/2981, `fuzzDouble` 415/896,
+  `fuzzInstant` 339/875, `fuzzNumber` 387/864. Every target gained edges over the
+  2026-08-05 figures (472/2864, 403/963, 326/832, 374/831) and **that is not
+  exploration** — the UTF-8 validation added branches to `BytesJsonIterator`,
+  which all four harnesses parse through, so the new edges are new code rather
+  than new reach. Read a coverage jump against what changed in main before
+  reading it as progress. `fuzzJson` is still the one that explores and still the
+  slowest; its exec rate is not comparable across these two campaigns because the
+  2026-08-16 one ran on a contended machine. Budget accordingly: more time buys
+  almost nothing on instant and number, and new coverage there needs a harness or
+  oracle change rather than a longer run — which is exactly what the non-UTF-8
+  invariant was (`JsonFuzz` holds non-UTF-8 input to "the byte source must reject"; the
+  README beside the fuzz corpus has the finding behind it). `fuzzNumber` had such a change on 2026-12-02: it now also checks
+  `readUnscaledAsLong` against `BigDecimal` and `readBigDecimalDropZeroes`, and its
+  `maxLen` went from 64 to 256, past the byte readers' 64-char starting buffer. It
+  reached 688/1678 in 300s, so compare later `fuzzNumber` runs with that, not with
+  the figures above.
+  **Width is deliberately 1.** Those per-target figures were measured with one
+  target on the machine at a time, so a campaign that widens `fuzzAll` is not
+  comparable against them — libFuzzer's exec rate, and therefore its coverage
+  curve, is sensitive to contention. Widen only with a fresh baseline measured
+  at the same width.
+  The 600s legs remain the pre-release ritual; treat a *longer* run as a decision
+  needing a reason.
 
 The fuzz targets contribute in one direction only: each registered target's
 class is auto-excluded from every suite's mutant population, while its
@@ -179,7 +206,7 @@ configuration every suite launches PIT from, and strict resolution refuses it
 POM with a dummy licence on 2026-11-02). A lenient run, as every
 `-PsavaBuildLocalRepo` command is, only reports that refusal; there the
 toolchain sidecars, which record ArcMutate as absent, are what announce it
-(`AGENTS.md`, "Mutation provenance is bound to the recorded toolchain"). A regeneration
+(below, "Mutation provenance is bound to the recorded toolchain"). A regeneration
 run with a licence present would draft that trust back, so a `com.arcmutate`
 rule in a policy diff is this decision being overturned, never routine.
 Every suite runs on open-source PIT and re-earns each status from scratch —
@@ -187,13 +214,32 @@ which is what `hardeningCertify` forces even where history *is* available.
 `.pitest-history/` stays in `.gitignore` regardless: the verify's run-to-run
 status stash lives there.
 
+A suite that got faster without getting narrower is therefore always a bug
+report here. PIT's own `Total` line read 18 s for `util` (420 mutants) and 73
+to 99 s for `iterator` (2030) on 2026-12-02, and 23 s for `numbers` (326) on
+2026-11-10, all on PIT 1.30.2; Gradle adds its startup on top. Other runs that
+day took up to 140 s for `iterator` and 37 s for `util` on a machine busy with
+other work. Read a "faster without narrower" run against these figures.
+
+- **Mutation provenance is bound to the recorded toolchain.** All three suites
+  carry the paired record — `<suite>-pitest-version` and
+  `<suite>-pitest-toolchain.tsv` — and `pitest<Suite>BaselineRebase` is the only
+  thing that moves it; `git log -- 'json-iterator/config/pitest/*-pitest-*'` lists the
+  transitions, and from 21.8.7 on each one's message records what its review run
+  showed (the 1.30.0 transition, 1ea55f2, retained every accepted row with the CSVs
+  unchanged; its message says nothing). The sidecars record
+  ArcMutate as `absent` on all three — the machine-checked form of the namespace
+  decision above, so a certificate appearing at this repo's root
+  would now be an announced toolchain transition rather than silent population churn.
+
 ## The same-key swap
 
 Baselines are keyed line-lessly (`class,method,mutator,STATUS`), so killing
 one mutant and introducing another at the same key in one change leaves the
 multiset unchanged and the new mutant inherits the old acceptance. The only
 trace is the line-drift advisory. This is a deliberate trade, documented in
-`AGENTS.md`; it is listed here because it is a thing a clean run does not
+`json-iterator/config/pitest/README.md`; it is listed here because it is a
+thing a clean run does not
 rule out.
 
 ## Nothing here is generated or reflective

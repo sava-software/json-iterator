@@ -129,7 +129,7 @@ the same string. The security value people expect here belongs to the UTF-8
 validation instead — see `raw-utf8-invalid` below, where an unvalidated
 continuation byte could change the document's *structure*.
 
-Full detail lives in AGENTS.md under settled design decisions. Re-propose only
+Re-propose only
 with a workload where field names are not the dominant read — and not as a
 security measure.
 
@@ -157,6 +157,18 @@ a time.
 documents this driver rejects** (`[1+2]`, `[0e]`, `[-]`, `[0.1.2]` and relatives).
 A caller that reads numbers as strings and parses them itself inherits that gap
 and its own parser's verdict.
+
+The same trap bit object *keys* independently (external review, 2026-08-17): the
+walk advanced objects with `skipObjField`, which routes keys through the shape-only
+skip path, so an overlong- or surrogate-encoded key went unvalidated. It now uses
+`applyObject`, the decoding read path. **Mutation testing could not have caught
+this**, and the reason is worth keeping: keys and values share `parseMultiByteString`,
+so every UTF-8-validation mutant was already killed by the value-position tests, and
+the strengthened key tests killed **zero** new mutants (detected held at 1834/1950).
+The gap was oracle coverage of an input class through an API, not a surviving mutant —
+the harness is `Test*`, which the ratchet never mutates, so its own thoroughness is
+checked only by an input that exercises the gap (the corpus had none) or by a review
+that reasons about which paths it drives.
 
 ## The skip path is not this strict either
 
