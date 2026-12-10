@@ -6,21 +6,6 @@ are expensive to rediscover, and that the code alone does not explain.
 
 ## Layout
 
-- `json-iterator/` — the library (module `systems.comodal.json_iterator`). The target
-  Java version is `javaVersion` in `gradle/sava.properties` — the single source of
-  truth, consumed by the `software.sava.build` convention plugin. Change it there, not
-  in a build script.
-  `JsonIterator` is the public interface; `BaseJsonIterator` holds the scan/parse
-  engine, with `BytesJsonIterator` / `CharsJsonIterator` supplying the source-typed
-  reads. `FieldMatcher` is the hash-based field/value dispatch surface. The rest of the
-  package is the inversion-of-control functional-interface family (`*BufferPredicate`,
-  `*BufferFunction`, `Context*`, `FieldIndex*`) that lets consumers parse without
-  allocating per field.
-- `jmh/` — standalone Gradle build (`includeBuild("..")`, so it always benches local
-  sources). `IocBench`, `MigrationBench`, and `SourceBench` over two real documents.
-  Its `README.md` holds the FieldMatcher migration decision table and the measurement
-  methodology — that table is the justification for the current deprecations, so read
-  it before touching the dispatch APIs.
 - Releases are automated: conventional commits → release-please (`always-bump-patch`,
   no `v` prefix in tags) → publish. Don't hand-edit versions or `CHANGELOG.md`.
 
@@ -66,7 +51,9 @@ update procedure; what it cannot know about this repo:
   git history, its rule, list line and keyring block together (`git show <trim commit>
   -- gradle/verification-metadata.xml gradle/verification-keyring.keys
   gradle/verification/version-scoped-keys.txt | git apply -R` reverses everything that
-  commit dropped, so keep only that key's rule, list line and block and review the result),
+  commit dropped while those files are unchanged around its hunks, so keep only that
+  key's rule, list line and block and review the result; once they have changed, copy
+  the three from the diff by hand),
   never from a write run, which consults key servers and writes the key back in shapes
   the guard refuses. For a key that must not vouch, what comes back is its checksum
   entries and its block. A trim older than the conversion took a rule instead, which the
@@ -241,10 +228,6 @@ digest gate. Repository-specific facts and qualifications follow outside the blo
   Reconcile each method and semantic branch with its current README argument.
   When an equivalence spans a sweepable domain, verify it empirically and
   retain the sweep domain with the argument.
-- **Nothing here memoizes**, so the cache-miss fixture trap does not currently
-  apply: `JHex$INIT_DIGITS` and `ValueType$INIT_TYPES` build static tables, not
-  caches; fresh helper construction is checked by
-  `TestLookupTableInitialization`. Any future memoization needs a cache-miss fixture.
 - **Baseline provenance.** These files moved to line-less keys on 2026-08-01
   (parse/re-render, no mutation run, every row identity preserved — counts have
   moved since, so read them from the CSVs). That retired the whole drift
@@ -262,26 +245,6 @@ digest gate. Repository-specific facts and qualifications follow outside the blo
   ArcMutate as `absent` on all three — the machine-checked form of the namespace
   decision in `HARDENING_NOTES.md`, so a certificate appearing at this repo's root
   would now be an announced toolchain transition rather than silent population churn.
-- **Identical rows are siblings, never hand-dedupe.** These baselines carry such
-  rows at `matchPattern` and the `DoubleParser` scan guards. The
-  2026-07-23 multiset re-triage is the proof it pays: two "siblings of accepted
-  equivalents" were real lenient-literal-skip gaps, killed in `TestSkip` along
-  with eight neighbouring rows the exact-offset assertions swept up.
-- **Four keys hold accepted survivor siblings alongside audited timeouts** —
-  `CharsJsonIterator.skipPastEndQuote/MathMutator`,
-  `JIUtil.escapeQuotesChecked/IncrementsMutator`,
-  `FieldMatcher.of/MathMutator` and
-  `BytesJsonIterator.skipPastMultiByteEndQuote/MathMutator`. Under sava-build
-  21.5.20 the first three reported a
-  flip on every run in byte-identical populations (casebook: "The flip that
-  fired forever"); the per-key count comparison in 21.5.21 silenced them, so
-  a warning at any of them is real again. `BaseJsonIterator.skipObject/MathMutator`
-  has timeout membership but no accepted survivor: object-string tests can
-  kill its mutated result before the minion reaches the endless witness.
-  The audited timeout membership remains:
-  an empty-key input still provides a genuinely nonterminating witness, even
-  when another covering test kills the mutant first. An accepted survivor
-  and an audited timeout are separate claims with separate retirement rules.
 - **The audited timeout sets here** are `iterator`'s and `util`'s; `numbers`
   has never timed out, so it has no file and the check is inert for that suite.
   Every row carries a reviewed `# cause:` category and only `cause:liveness`
@@ -292,8 +255,7 @@ digest gate. Repository-specific facts and qualifications follow outside the blo
   (`buf[head++]` → `buf[head--]`) all pin the cursor on the byte they just read,
   but that only means *liveness* on the skip paths, where the loop body writes
   nothing; on the parse path the same non-advancing loop appends to `charBuf`
-  and doubles it every pass, so it ends by exhausting the heap instead — a
-  finite fault racing the ~4 s watchdog (`duration × 1.25 + 4000 ms`), which is
+  until the document bound forces a rejection, so it ends instead — a finite fault, which is
   not liveness however much the loop looks like it. Classify by transcribing the
   loop and running it, never by family resemblance: that is how the 2026-08-15
   pass found `BytesJsonIterator.parseMultiByteString` misfiled as liveness under
@@ -312,13 +274,6 @@ digest gate. Repository-specific facts and qualifications follow outside the blo
   returns, throws, breaks, or appends, and appends now stop at `tail`), not a
   list of the sites that used to spin — an enumeration had already missed a
   third spinning cursor in the same method.
-- **Randomized tests use fixed seeds, and never sleep** (`TestDouble`,
-  `TestString`): PIT re-runs the covering tests once per mutant, so a single real
-  wait costs minutes across a suite. Per-run exploration is the fuzz targets' job
-  — don't reintroduce `new Random().nextLong()` seeding.
-- **Determinism rules with no current subject here:** nothing reads a clock
-  (`InstantParser` parses input, it never asks for *now*), there are no stubs or
-  fakes, and no collection-returning API routes through an unmodifiable copy.
 - **Kill rates are bounded by the mutator set.** `BigInteger`/`BigDecimal`
   arithmetic is method calls, invisible to `STRONGER`'s arithmetic mutators.
   Trialed `EXPERIMENTAL_BIG_INTEGER` on 2026-07-21 across all three suites: zero
@@ -356,31 +311,6 @@ digest gate. Repository-specific facts and qualifications follow outside the blo
   asserting the throw's contract, not coverage. These are the structural
   exception described in sava-build's HARDENING.md; their acceptance is a
   coverage-probe limitation, not a claim of behavioural equivalence.
-- **"No untriaged debt" is a claim about labels, not arguments.** On 2026-08-01
-  seven `NO_COVERAGE` rows in `readNumberOrNumberString`, `skipUntil` and
-  `closeObj` turned out to have no argument anywhere in `config/pitest/README.md`
-  — they were `unlabeled`, which the label-mention warning exempts, so nothing
-  had ever flagged them. They were untested branches on covered public API, not
-  equivalents, and were killed rather than argued. **Audit an unlabeled row by
-  looking for its argument, not by trusting its label state**: grep the README
-  for the class-and-method before believing a row is settled.
-- **A mutant is a question, not a specification** (shared rule, adopted with
-  sava-build 21.5.23; it governs triage from here on and demands no rewrite of
-  past work). Before writing a killing test, state the property the code is
-  *externally* meant to hold and an oracle independent of the current
-  implementation — the public contract, a reference implementation, a caller
-  invariant, a domain rule. If the oracle contradicts what the code does today,
-  that is a production bug: prove it with a regression test that fails against
-  the *unmutated* code, then fix the source. Never add a passing assertion that
-  merely pins current behaviour, which promotes a bug to a specification.
-  Report nontrivial behavioural clusters — not individual mutants — as
-  `Property: … | Oracle: … | Outcome: missing assertion / production bug /
-  accepted equivalent`. This repo has already paid for the rule twice, which is
-  why it is worth keeping rather than importing: the 2026-08-02 contract tests
-  killed 10 accepted `SURVIVED` siblings whose routing arguments had only ever
-  been checked in the equivalent direction, and the 2026-08-01 pass found seven
-  `NO_COVERAGE` rows that were untested public API rather than the equivalents
-  their label state implied. Both were oracle failures, not assertion failures.
 - **Allocation bounds are asserted where allocation is the contract — and only
   there.** `TestAllocation` pins the zero/exact-allocation contracts via
   `ThreadMXBean` counters; new API whose *stated design goal* is allocation
@@ -399,19 +329,6 @@ digest gate. Repository-specific facts and qualifications follow outside the blo
   of that shape, `widenToCharBuf:200` dropping the doubling headroom across a
   *sequence* of widening reads, needed `testObject` rather than
   `applyCharsAsInt`, because only that overload reaches `widenToCharBuf` at all.
-- **All test-source classes here are `Test*`, `*Fuzz*` or in the `factories`
-  package today** (the source fixtures `ByteArray`, `ByteArrayInputStream`,
-  `CharArray` and `JsonIteratorFactory`), and the `iterator` suite excludes all
-  three patterns; keep `systems.comodal.jsoniter.factories.*` when editing its
-  exclusions. A shared fake extracted to a top-level `RecordingFoo`/`StubFoo` would
-  match none of them and silently join the mutated population. After registering
-  or widening a suite, confirm no mutated class lives under `src/test`.
-- **Ownership here reads `36 production class(es) owned, 1 explicitly
-  declined`.** `PowersOfFive` is the single declined opt-out — it sits inside the
-  `iterator` target universe, is excluded there, and carries
-  `declineExclusionAudit(glob, reason)` naming what owns its correctness instead
-  (see `HARDENING_NOTES.md`). `HARDENING_NOTES.md` is supplemental context and
-  waives nothing.
 - **No ArcMutate acceleration applies here.** The Sava OSS certificate is scoped
   to `software.sava.*` packages and this library's are
   `systems.comodal.jsoniter.*`, so every run is open-source PIT from scratch —
@@ -421,14 +338,6 @@ digest gate. Repository-specific facts and qualifications follow outside the blo
   the rule that a `[history]` report may check the ratchet but can never support
   adding, removing or relabelling an accepted or timeout record has no subject
   here for the same reason.
-- **A scoped report is a preview, and the tooling enforces it.**
-  `-PmutateOnly=<class-glob>` writes to `json-iterator/build/reports/pitest-scoped/` instead of
-  the suite's report directory, prints `ratchet skipped`, and cannot advance a
-  baseline row, a timeout classification, or the quiet-run counter — so use it
-  freely to iterate on a cluster, then re-run the suite unscoped with
-  `-PnoMutationHistory` before any record decision. Reading a *timeout* out of a
-  scoped run is the specific trap: the scope changes what else is competing for
-  the machine, and timeouts are load-dependent.
 - **When a survivor contradicts an oracle you believe, suspect contaminated
   evidence before rewriting the argument.** Compare the same scoped, history-free
   population with and without `-PisolateMutants`; an isolation-only kill means
@@ -473,7 +382,8 @@ on the chars path. A scan-path change that passes a smoke test can still be badl
   and `fuzzNumber` (JDK bit-equality oracles), `fuzzInstant`. Run the relevant one for
   a few minutes after any scan or parse change:
   `./gradlew :json-iterator:fuzzJson -PmaxFuzzTime=120`. The harness contract is
-  strict — `JsonException` (plus `DateTimeException` for instants) is the only
+  strict — `JsonException` (plus `DateTimeException` for instants, and
+  `NumberFormatException` from the `BigDecimal` and `BigInteger` readers) is the only
   accepted rejection on any source, so crash-class regressions (bounds faults, stale
   reads past `tail`) surface as findings, not noise. Every finding becomes **two**
   artifacts: the minimized input promoted into the seed corpus
@@ -484,8 +394,7 @@ on the chars path. A scan-path change that passes a smoke test can still be badl
   without both is a crash that can return. Fuzz and minimize tasks refuse when a
   committed seed exceeds its target's `maxLen` (libFuzzer would silently truncate
   it, exploring a clip of what the seed pins — raise the cap in
-  `json-iterator/build.gradle.kts` or re-minimize the seed deliberately; current
-  caps have ~20× headroom over the largest seeds). Corpus dedup is
+  `json-iterator/build.gradle.kts` or re-minimize the seed deliberately). Corpus dedup is
   `fuzz<Target>Minimize` — committed seeds keep their meaningful names;
   `-PadoptLocalCorpus` opts in the local `build/` corpus, and anything adopted or
   removed updates the provenance README (it folds in *every* local file — thousands
@@ -639,8 +548,6 @@ on the chars path. A scan-path change that passes a smoke test can still be badl
   (`ValueType.of`), and an index limited before the read, as in `JIUtil`'s escape
   tables (`Math.min(c, 0xFF)`, or only after `c < 0x20`) — use one of those, and
   don't add another table without measuring it.
-- `\/` is legal JSON, and `/` is in the base64 alphabet. Escape handling and base64
-  decoding interact.
 - Surrogate pairs arrive as two separate `\u` escapes and must be validated as a pair.
 - `javac` processes `\u` escapes **inside comments** — a `\u` in a comment can break the
   build or, worse, change a string literal's meaning.
@@ -735,7 +642,7 @@ Re-declare it only once the main module has `requires` worth checking.
 public docs must not reference consumer projects or their types (a `JupiterPrice`,
 a sava RPC parser) — users of this library don't know or care about its other
 consumers, and such references rot silently when the consumer changes. Javadoc
-examples use generic placeholder types (`Entry::parse`, `Token::address`,
+examples use generic placeholder types (`Entry::parse`,
 `KEY_PARSER`). The one place consumer names belong is `jmh/README.md`'s migration
 notes, where sava/idl-src-gen are the measured subjects.
 
