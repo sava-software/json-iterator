@@ -119,23 +119,28 @@ replaces the TSV and clears the marker. Preserve completed receipts with the
 release record before a later successful run replaces them. The installed
 `hardeningHelp` owns the receipt schemas and marker-state details. The recorded
 release budget is
-`-PmaxFuzzTime=600` per target; the saturation measurement behind that number
-is below, and three of the four targets buy no new coverage past it.
+`-PmaxFuzzTime=500` per target at `-PmaxParallelFuzzTargets=3`, the owner's budget for
+every repository (2026-12-11); the baseline measured at that budget is below, and three
+of the four targets buy no new coverage past it.
 There is no GitHub fuzz workflow: `.github/workflows/fuzz.yml` was deleted on
 2026-08-03, so a campaign happens only when someone runs one. Between
 campaigns, `check`'s seed replay guards inputs already found — never the code
 that changed since.
 
 - **Three of the four targets are effectively saturated; don't budget hours of
-  wall clock.** Re-measured 2026-08-16 at 600s per target, width 1, 339M
-  executions total, zero findings: `fuzzJson` 502/2981, `fuzzDouble` 415/896,
-  `fuzzInstant` 339/875, `fuzzNumber` 387/864. Every target gained edges over the
+  wall clock.** Re-measured 2026-12-13 at 500s per target, width 3, 223M
+  executions total, zero findings: `fuzzJson` 502/2996, `fuzzDouble` 415/896,
+  `fuzzInstant` 339/875, `fuzzNumber` 688/1679. `fuzzDouble`, `fuzzInstant` and
+  `fuzzNumber` ended where they started, and where the 2026-12-03 campaign (600s per
+  target, width 1) had ended; `fuzzJson` moved from 2992 features to 2996 with its
+  edges flat. On 2026-08-16 (502/2981, 415/896, 339/875, 387/864) every target had
+  gained edges over the
   2026-08-05 figures (472/2864, 403/963, 326/832, 374/831) and **that is not
   exploration** — the UTF-8 validation added branches to `BytesJsonIterator`,
   which all four harnesses parse through, so the new edges are new code rather
   than new reach. Read a coverage jump against what changed in main before
-  reading it as progress. `fuzzJson` is still the one that explores and still the
-  slowest; its exec rate is not comparable across these two campaigns because the
+  reading it as progress. `fuzzJson` is still the one that explores;
+  its exec rate is not comparable across the two August campaigns because the
   2026-08-16 one ran on a contended machine. Budget accordingly: more time buys
   almost nothing on instant and number, and new coverage there needs a harness or
   oracle change rather than a longer run — which is exactly what the non-UTF-8
@@ -146,15 +151,17 @@ that changed since.
   `JsonFuzz`; the README beside the fuzz corpus has the finding behind it). `fuzzNumber` had such a change on 2026-12-02: it now also checks
   `readUnscaledAsLong` against `BigDecimal` and `readBigDecimalDropZeroes`, and its
   `maxLen` went from 64 to 256, past the byte readers' 64-char starting buffer. It
-  reached 688/1678 in 300s, so compare later `fuzzNumber` runs with that, not with
-  the figures above.
-  **Width is deliberately 1.** Those per-target figures were measured with one
-  target on the machine at a time, so a campaign that widens `fuzzAll` is not
-  comparable against them — libFuzzer's exec rate, and therefore its coverage
-  curve, is sensitive to contention. Widen only with a fresh baseline measured
-  at the same width.
-  The 600s legs remain the pre-release ritual; treat a *longer* run as a decision
-  needing a reason.
+  reached 688/1678 in 300s that day, so its August figures are not comparable with
+  later ones.
+  **The width is 3.** The 2026-12-13 figures were measured with `fuzzDouble`, `fuzzJson`
+  and `fuzzInstant` running at once and `fuzzNumber` alone after them, so a campaign
+  at another width is not comparable against them — libFuzzer's exec rate, and
+  therefore its coverage curve, is sensitive to contention. The three ran at 154k, 40k
+  and 235k executions a second, against 158k, 39k and 240k one at a time on 2026-12-03,
+  and `fuzzNumber`, alone both times, at 17k against 20k: similar throughput, from two
+  campaigns that cannot isolate what sharing the machine costs.
+  The 500s legs at width 3 are the pre-release ritual; treat a *longer* run as a
+  decision needing a reason.
 
 The fuzz targets contribute in one direction only: each registered target's
 class is auto-excluded from every suite's mutant population, while its

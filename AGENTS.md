@@ -353,12 +353,11 @@ digest gate. Repository-specific facts and qualifications follow outside the blo
   deliberately runs only `check` (sava-build's shared workflow) — the serialized
   PIT suites are too slow for hosted runners. Don't wire the full gate into CI to
   "fix" that; it's a decision. The pre-release ritual is certification plus
-  `./gradlew --continue :json-iterator:fuzzAll -PmaxFuzzTime=600
-  -PmaxParallelFuzzTargets=1` plus `verificationKeyStatus` from the root plus a
+  `./gradlew --continue :json-iterator:fuzzAll -PmaxFuzzTime=500
+  -PmaxParallelFuzzTargets=3` plus `verificationKeyStatus` from the root plus a
   change-scoped jmh A/B per benchmark discipline. Treat a *longer* fuzz run as a
-  decision needing a reason, and widen it only with a fresh baseline measured at the
-  same width. `HARDENING_NOTES.md` has the measurements behind the
-  budget and the width. Preserve `json-iterator/.pitest-history/local-fuzz.tsv` and
+  decision needing a reason. `HARDENING_NOTES.md` has the baseline measured at that
+  budget and width. Preserve `json-iterator/.pitest-history/local-fuzz.tsv` and
   `json-iterator/.pitest-history/pitest-certification.tsv` with the release record before
   a later successful run replaces them.
 - **No ArcMutate acceleration applies here.** The Sava OSS certificate is scoped
