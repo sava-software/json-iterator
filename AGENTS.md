@@ -58,7 +58,7 @@ on the chars path. A scan-path change that passes a smoke test can still be badl
   artifacts: the minimized input promoted into the seed corpus
   (`src/test/resources/fuzz/<target>/regression-*`) *and* a named regression unit test
   asserting the fixed behavior. Before registering a target, or promoting, adopting or
-  minimizing seeds, read the README beside the corpus dirs and sava-build's HARDENING.md
+  minimizing seeds, read sava-build's HARDENING.md
   ("Fuzzing"); adopt the local corpus for a finding worth keeping, not as corpus hygiene.
 - **A long campaign writes to a file, and a fuzzer that stopped printing may be
   frozen, not finished.** Never route fuzz output through `tee`, a pager, or a

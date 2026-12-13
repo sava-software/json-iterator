@@ -148,7 +148,7 @@ that changed since.
   only when the walk consumed the whole document and skipped nothing at the depth
   limit: a non-whitespace byte after the root value, or one container skipped past the
   depth limit, exempts the entire input, by the guard around `consumedWholeDocument` in
-  `JsonFuzz`; the README beside the fuzz corpus has the finding behind it). `fuzzNumber` had such a change on 2026-12-02: it now also checks
+  `JsonFuzz`; `TestMultiByteScanEdges.test_lead_byte_cannot_swallow_the_closing_quote` has the finding behind it). `fuzzNumber` had such a change on 2026-12-02: it now also checks
   `readUnscaledAsLong` against `BigDecimal` and `readBigDecimalDropZeroes`, and its
   `maxLen` went from 64 to 256, past the byte readers' 64-char starting buffer. It
   reached 688/1678 in 300s that day, so its August figures are not comparable with
