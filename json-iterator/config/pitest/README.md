@@ -522,6 +522,39 @@ resemblance.
 
 **iterator — cause:liveness**
 
+- `BaseJsonIterator.skipArray` (`MathMutator`, one line-less key over the method's
+  three arithmetic sites; admitted 2026-12-13): the member that times out is the
+  string re-entry `head = i + 1` → `head = i - 1`, the mirror of the `skipObject`
+  re-entry below. The assignment puts `skipPastEndQuote()` on the character
+  *before* the opening quote, so on two adjacent quotes — an empty string — it
+  consumes only the first and returns `head = i`, on the chars source and on each
+  bytes path, and `i = head - 1` followed by the loop's `i++` restores the cursor
+  exactly. `level` is untouched and nothing in the cycle grows, so the scan stays on
+  the closing quote and reaches neither the `i == tail` bound nor the level-zero
+  return. Transcribed and run outside the codebase over `[""]`: 500,000,000
+  iterations on each source with the loop-head state pinned at `i` = `head` = 2 and
+  `level` = 1, allocating nothing. The library itself, compiled with that one line
+  changed, never returned from `skip()` on either source, and with a counter at the
+  loop head read the same state after 100,000,000 iterations. It is a skip, so the
+  loop body writes nothing and no allocation can end it either.
+  `[""]` always pins it, and so does a later empty string once the scan arrives at
+  it; what an earlier string holds can end the scan or make it throw first.
+  The witness is `y_array_empty-string.json` in the JSONTestSuite corpus: of the
+  accepted documents it alone never returns from `skip()` under this mutant, and the
+  conformance test runs that `skip()` on the bytes source. Accepted documents with
+  multibyte strings throw there instead, and `TestSkip.test_skip_large_containers`
+  fails under the mutant on every source; those can stop the minion before it
+  reaches the endless witness, yielding `KILLED`, which does not make the
+  nonterminating input disappear. It first read `TIMED_OUT` on 2026-12-13, in one
+  history-free run among several that killed it.
+  There is no accepted `SURVIVED` row under this key. Keep the audited timeout
+  membership while this endless witness exists; a killed-first observation does not
+  prove the loop has been repaired.
+  The key's other two sites are finite and read `KILLED`. Reversed, the re-entry's
+  `i = head - 1` only moves the cursor further forward at every string, until the
+  scan throws or returns; reversed, the exit's `head = i + 1` leaves the loop as
+  written and only the position it returns wrong. A timeout at either would be a
+  finite fault, not this liveness.
 - `BaseJsonIterator.skipObject` (scan cursor `i++` → `i--`): the
   `i == tail` bound is an equality a backward walk never meets, and the
   string-skip re-entry (`i = head - 1` after `skipPastEndQuote()`) pulls the
@@ -533,8 +566,8 @@ resemblance.
   `skipPastEndQuote()` on the character *before* the opening quote, so on two
   adjacent quotes — an empty string — it consumes only the first and returns
   `head = i`, and `i = head - 1` followed by the loop's `i++` restores the
-  cursor exactly. `i` never reaches the `i == tail` bound, which is the loop's
-  only exit. Transcribed and run outside the codebase over `{"":0}`: 500,000,000
+  cursor exactly. `i` never reaches the `i == tail` bound.
+  Transcribed and run outside the codebase over `{"":0}`: 500,000,000
   iterations with `i` and `head` pinned at 2 and `level` never moving. It is a
   skip, so the loop body writes nothing and no allocation can end it either.
   Surfaced by `y_object_empty_key.json` in the JSONTestSuite corpus — nothing

@@ -4,6 +4,7 @@
 # diagnostic metadata for review only — it neither authorizes nor identifies a mutant,
 # and source-line movement alone requires no re-anchoring. Structural causes:
 # README.md "Timed-out mutants (audited set)".
+systems.comodal.jsoniter.BaseJsonIterator,skipArray,MathMutator  # cause:liveness line 1147
 systems.comodal.jsoniter.BaseJsonIterator,skipObject,IncrementsMutator  # cause:liveness line 1165
 systems.comodal.jsoniter.BaseJsonIterator,skipObject,MathMutator  # cause:liveness line 1170
 systems.comodal.jsoniter.BytesJsonIterator,skipPastMultiByteEndQuote,MathMutator  # cause:liveness line 748
