@@ -23,9 +23,8 @@ against an unpublished sava-build, read `gradle/verification/README.md`. Its rul
 - A key a trim dropped comes back from git history, never from a write run.
 - After a trim re-run both builds from an empty `GRADLE_USER_HOME`.
 - No IDE sync is owed after a policy change, and a session does not ask for one; one
-  that removes or narrows an IDE-only entry or the Kotlin rule, moves the jmh plugin's
-  pins without its sources jar's, changes the sources entry of a module whose key must
-  not vouch, or bumps the wrapper says so in its report.
+  that removes or narrows an IDE-only entry or the Kotlin rule, or bumps the wrapper says
+  so in its report.
 - The `savaBuildLocalRepo` property goes in `~/.gradle/gradle.properties` or on the CLI
   (`-PsavaBuildLocalRepo`), never in `settings.gradle.kts`; every command run with it passes
   `--dependency-verification lenient`, which never goes in a `gradle.properties`, and
@@ -270,7 +269,7 @@ The process is sava-build's, and the installed plugin is its authority:
 resolved version actually has. **Do not restate it here** — a copy goes stale at the
 next bump.
 
-The block below is copied from the installed sava-build 21.8.12
+The block below is copied from the installed sava-build 21.8.13
 `hardeningAgentTemplate`; the version here is the staleness signal, so move it only after
 diffing the printed block. Its delimiters support replacement on upgrade; there is no
 digest gate. Repository-specific facts and qualifications follow outside the block.

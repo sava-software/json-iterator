@@ -46,7 +46,7 @@ savaGithubPackagesPassword=GITHUB_TOKEN
 ./gradlew check
 ```
 
-Gradle checks the signature or checksum of every dependency, build plugins included, against
+Gradle checks the signature or checksum of every dependency, build plugins included and a sources jar aside, against
 [`gradle/verification-metadata.xml`](gradle/verification-metadata.xml). After changing a
 dependency or plugin version, update that policy as sava-build's README describes ("Verifying
 sava artifacts"); [`gradle/verification/README.md`](gradle/verification/README.md) notes

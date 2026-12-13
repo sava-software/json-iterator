@@ -3,8 +3,8 @@
 What sava-build's guide cannot know about how this repository's two builds resolve under
 its dependency verification policy, and how to build against an unpublished sava-build.
 
-Gradle verifies every artifact and metadata file either build resolves, settings
-plugins included, against `gradle/verification-metadata.xml` and its keyring
+Gradle verifies every artifact and metadata file either build resolves, a sources jar
+aside, settings plugins included, against `gradle/verification-metadata.xml` and its keyring
 `gradle/verification-keyring.keys`. `gradle/verification/version-scoped-keys.txt`
 lists the keys sava-build's guard (`verificationPolicy`, under `check`) holds to exact
 versions, and the root `gradle.properties` carries the `strict` declaration the guard
@@ -46,23 +46,14 @@ update procedure; what it cannot know about this repo:
   updating", step 2) asks of a release this policy has never trusted.
 - **Entries a warm write run never names; keep them through a trim.** The
   `gradle:gradle` rule (the Gradle sources zip IntelliJ fetches, under Gradle Inc.'s
-  current signing subkey) and the jmh plugin's `-sources.jar` pin are IDE-only: only an
-  IntelliJ sync exercises them, and a command-line `-p jmh check jmhJar` never fetches a
-  sources jar. The root window's sync reaches the first whatever its download-sources
-  setting, and with it the sources of the Kotlin that Gradle embeds, under the
+  current signing subkey) is IDE-only: only an IntelliJ sync exercises it. The root
+  window's sync reaches it whatever its download-sources
+  setting, and with it the metadata of the Kotlin that Gradle embeds, under the
   `org.jetbrains.kotlin` rule, so that rule stays through a trim although no
-  command-line run meets it. The plugin sits on the jmh build's classpath
-  alone, since sava-build does not put it on the root's settings classpath, so only a
-  sync of `jmh/` opened as its own IntelliJ project reaches the second. The
-  `-sources.jar` entries of the modules whose keys must not vouch are met by no
-  command-line build either, and by a sync only where the module is on a class path the
-  IDE reads: the only runs that ask for them are the scratch builds of sava-build's
-  README ("Adopting and updating", step 2), one for each repositories block, and no
-  single one asks for all of them. A refusal shows
+  command-line run meets it. A refusal shows
   in the sync output. No IDE sync is owed after a policy change, and a session does not
-  ask for one: one that removes or narrows either entry or the Kotlin rule, moves the
-  plugin's pins without its sources jar's, changes the sources entry of a module whose
-  key must not vouch, or bumps the wrapper says so in its report
+  ask for one: one that removes or narrows the `gradle:gradle` rule or the Kotlin rule,
+  or bumps the wrapper says so in its report
   (sava-build's README, the closing paragraph of
   "Adopting and updating"). The
   `org.ow2:ow2:1.5` POM pin is cold-only: asm 9.0, which only the jmh build resolves,
@@ -100,7 +91,7 @@ the previously published jar. When done, drop the property and bump the pinned v
 `jmh/build.gradle.kts`'s plugins block, `id("me.champeau.jmh") version "<version>" apply
 false`, follows `jmh-gradle-plugin` in
 sava-build's `gradle/libs.versions.toml` instead, and the policy's pins for that plugin
-(its jar, module metadata, marker POM and sources jar) move with it.
+(its jar, module metadata and marker POM) move with it.
 
 ## Restoring the dependency-analysis plugin's keys
 
