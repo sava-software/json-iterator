@@ -156,7 +156,7 @@ is a precondition for measuring.
   `FieldMatcher.match`), and a sava-style selective DTO parse (`blockParse*`:
   chain vs matcher vs masked early-out).
 - **`MigrationBench`** — end-to-end before/after models of the real parser
-  shapes found in `sava` and `idl-src-gen`, including realistic value
+  shapes found in `sava` and a second consumer, including realistic value
   consumption that dilutes pure dispatch wins: `txMetaWalk` (13-field TxMeta
   chain), `enumValues` (3-name Commitment-style enum), and `kindDispatch`
   (30-name Codama `"kind"` discriminator).
@@ -293,7 +293,7 @@ Measured 2026-07-12 on an Apple Silicon macOS box: one isolated full-suite
 run (`../gradlew jmh -PjmhFork=3`, 24 samples per benchmark), JDK 27 EA (the
 library targets 25), under the default service flag set above (ZGC, compact
 headers, pinned pre-touched heap); treat the ratios as the signal, not the
-absolute numbers. "Before" is the pattern as it exists in sava / idl-src-gen
+absolute numbers. "Before" is the pattern as it exists in sava and a second consumer
 today; "after" is the FieldMatcher migration. Two history notes: these
 numbers postdate the `FieldMatcher` hash moving to `VarHandle` word loads
 (the earlier byte-at-a-time hash lost several comparisons), and the earlier
@@ -317,7 +317,7 @@ matcher, which reuses its zero-copy plumbing internally.
 ## Migration examples
 
 Concrete before/after shapes for each row of the table and each deprecated
-method, modeled on the real call sites in sava and idl-src-gen.
+method, modeled on the real call sites in sava and a second consumer.
 
 ### Value unions — chain in a `CharBufferFunction` → `FieldMatcher.match`
 
@@ -350,7 +350,7 @@ static final CharBufferFunction<TransactionError> PARSER = (buf, offset, len) ->
 ### Kind / discriminator dispatch — `readString()` + String switch → `matchString`
 
 ```java
-// before — idl-src-gen's Codama node dispatch: allocates a String per node
+// before — the second consumer's Codama node dispatch: allocates a String per node
 return switch (ji.skipUntil("kind").readString()) {
   case "numberTypeNode" -> NumberTypeNode.parse(ji);
   case "structTypeNode" -> StructTypeNode.parse(ji);
@@ -405,13 +405,13 @@ private static final ContextFieldIndexPredicate<Parser> META_PARSER = (p, fieldI
 ji.testObject(parser, FIELDS, META_PARSER);
 ```
 
-Aliased names (idl-src-gen accepts `"type"` or `"kind"` for the same field)
+Aliased names (the second consumer accepts `"type"` or `"kind"` for the same field)
 need no special support: declare both names and share a multi-label
 `case 6, 7 ->`.
 
 ### Inherited field sets — `super.test(...)` chains → `FieldMatcher.of(base, ...)`
 
-idl-src-gen splits one object's fields across a class hierarchy
+The second consumer splits one object's fields across a class hierarchy
 (`BaseParser` ← `BaseDocsParser` ← concrete), each level re-running its own
 chain before delegating up. The extending factory preserves base indices, so
 the subclass `switch` delegates unhandled indices without remapping:

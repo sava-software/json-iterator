@@ -22,7 +22,7 @@ import java.util.zip.GZIPInputStream;
 
 import static systems.comodal.jsoniter.JsonIterator.fieldEquals;
 
-/// Before/after benchmarks for the sava / idl-src-gen migration shapes, so
+/// Before/after benchmarks for the migration shapes of sava and a second consumer, so
 /// each pattern's end-to-end payoff — including realistic value consumption
 /// that dilutes pure dispatch wins — can be judged on its own:
 ///

@@ -165,10 +165,10 @@ a sava RPC parser) — users of this library don't know or care about its other
 consumers, and such references rot silently when the consumer changes. Javadoc
 examples use generic placeholder types (`Entry::parse`,
 `KEY_PARSER`). The one place consumer names belong is `jmh/README.md`'s migration
-notes, where sava/idl-src-gen are the measured subjects.
+notes, and only a public consumer's: sava is named there as a measured subject.
 
 **The known consumers are not the only consumers.** This library is published to
-Maven Central; unknown users exist. The local repos (sava, idl-src-gen, idl-clients,
+Maven Central; unknown users exist. The local repos (sava, idl-clients,
 …) are a survey sample that informs API priorities — they are not an inventory of
 usage. "No local consumer calls this" justifies a deprecation cycle, never an
 outright removal or a silent behavior change; and workload assumptions measured from

@@ -136,7 +136,7 @@ public class IocBench {
 
   // dispatchTwitter: resolve every field name in the document to its index
   // among all 94 names that occur in it — a linear fieldEquals chain (the
-  // sava/idl-src-gen shape) vs a single FieldMatcher lookup. Isolates
+  // sava shape) vs a single FieldMatcher lookup. Isolates
   // dispatch cost at a field-set size where O(K) chains hurt.
 
   private String[] twitterNames;
