@@ -4,6 +4,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -19,7 +20,12 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 /// Inputs that are not well-formed UTF-8 cannot be compared — the char source
 /// never sees them — so they are held to RFC 8259 §8.1 instead: JSON text is
 /// UTF-8, therefore the byte source must reject them. That binds only what the
-/// parser actually consumed and decoded; see [#consumedWholeDocument].
+/// parser actually consumed and decoded: the walk reads one value and stops, so
+/// bytes after it are never examined, which is the pull-parser contract.
+///
+/// `skip()` scans strings with code of its own on each source, so the same document
+/// is also skipped whole on both. It is not compared with the walk: a skip checks a
+/// number's characters, not its grammar.
 ///
 /// Deliberately has no Jazzer imports so it compiles with the regular test sources;
 /// the raw `byte[]` signature is all the driver needs.
@@ -41,7 +47,8 @@ public final class JsonFuzz {
       "", "a", "ab", "abcdefg", "abcdefgh", "abcdefghi",
       "abcdefghijklmnop", "abcdefghijklmnopq",
       "prefix--MIDDLE--suffix", "prefix--CENTER--suffix",
-      "поле", "值");
+      "поле", "值"
+  );
   private static final FieldMatcher MATCHER = FieldMatcher.of(MATCH_NAMES.toArray(String[]::new));
 
   public static void fuzzerTestOneInput(final byte[] data) {
@@ -65,16 +72,14 @@ public final class JsonFuzz {
       // saturated campaign, absorbing a string's own closing quote and
       // resynchronising on a later one.
       //
-      // Sound only when the walk decoded everything it reached *and* reached
-      // everything: past MAX_DEPTH it skips instead, and a skip checks a
-      // sequence's shape rather than its content, while bytes trailing the root
-      // value are never read at all.
+      // Sound only when the walk decoded everything it consumed: past MAX_DEPTH it
+      // skips instead, and a skip checks a sequence's shape rather than its content.
       if (!bytesRejected
-          && consumedWholeDocument(byteIterator, data)
+          && decodeStrict(Arrays.copyOf(data, byteIterator.mark())) == null
           && !byteEvents.contains("deep-array")
           && !byteEvents.contains("deep-object")) {
         throw new IllegalStateException(
-            "accepted a document that is not well-formed UTF-8: " + summarize(byteEvents));
+            "accepted a value that is not well-formed UTF-8: " + summarize(byteEvents));
       }
       return;
     }
@@ -95,6 +100,24 @@ public final class JsonFuzz {
     if (!bytesRejected && !byteEvents.equals(charEvents)) {
       throw new IllegalStateException("event streams diverge: bytes "
           + summarize(byteEvents) + " vs chars " + summarize(charEvents));
+    }
+
+    final int byteEnd = skipRoot(JsonIterator.parse(data));
+    final int charEnd = skipRoot(JsonIterator.parse(chars));
+    // strict, or a skip that stops inside a character would count as one char too
+    final char[] skipped = decodeStrict(Arrays.copyOf(data, Math.max(byteEnd, 0)));
+    if (skipped == null || (byteEnd < 0 ? -1 : skipped.length) != charEnd) {
+      throw new IllegalStateException("skip diverges, -1 being a rejection: bytes stop at byte "
+          + byteEnd + ", chars at char " + charEnd);
+    }
+  }
+
+  /// The position after the skipped root value, or -1 when the skip rejects it.
+  private static int skipRoot(final JsonIterator ji) {
+    try {
+      return ji.skip().mark();
+    } catch (final JsonException expected) {
+      return -1;
     }
   }
 
@@ -133,10 +156,11 @@ public final class JsonFuzz {
         }
         events.add("{");
         ji.testObject(events, (evts, buf, offset, len, j) -> {
-          evts.add("field:" + new String(buf, offset, len));
-          walk(j, evts, depth + 1);
-          return true;
-        });
+              evts.add("field:" + new String(buf, offset, len));
+              walk(j, evts, depth + 1);
+              return true;
+            }
+        );
         events.add("}");
       }
       case INVALID -> {
@@ -169,20 +193,6 @@ public final class JsonFuzz {
       }
     }
     ji.reset(end);
-  }
-
-  /// The walk reads one value and stops, so bytes after it are never examined:
-  /// `-` followed by 0xFF parses as a number and leaves the 0xFF unread, which
-  /// is the pull-parser contract rather than a defect. The UTF-8 invariant only
-  /// binds what the parser actually consumed.
-  private static boolean consumedWholeDocument(final JsonIterator ji, final byte[] data) {
-    for (int i = ji.mark(); i < data.length; i++) {
-      final int c = data[i] & 0xff;
-      if (c != ' ' && c != '\n' && c != '\t' && c != '\r') {
-        return false;
-      }
-    }
-    return true;
   }
 
   private static char[] decodeStrict(final byte[] data) {

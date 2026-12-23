@@ -144,11 +144,12 @@ that changed since.
   2026-08-16 one ran on a contended machine. Budget accordingly: more time buys
   almost nothing on instant and number, and new coverage there needs a harness or
   oracle change rather than a longer run — which is exactly what the non-UTF-8
-  invariant was (`JsonFuzz` holds non-UTF-8 input to "the byte source must reject", but
-  only when the walk consumed the whole document and skipped nothing at the depth
-  limit: a non-whitespace byte after the root value, or one container skipped past the
-  depth limit, exempts the entire input, by the guard around `consumedWholeDocument` in
-  `JsonFuzz`; `TestMultiByteScanEdges.test_lead_byte_cannot_swallow_the_closing_quote` has the finding behind it). `fuzzNumber` had such a change on 2026-12-02: it now also checks
+  invariant was (`JsonFuzz` holds everything the walk consumed to well-formed UTF-8,
+  unless a container was skipped at the depth limit;
+  `TestMultiByteScanEdges.test_lead_byte_cannot_swallow_the_closing_quote` has the finding
+  behind it). On 2026-12-23 `fuzzJson` also began to compare `skip()` between the two
+  sources, so its earlier figures are not comparable with later ones.
+  `fuzzNumber` had such a change on 2026-12-02: it now also checks
   `readUnscaledAsLong` against `BigDecimal` and `readBigDecimalDropZeroes`, and its
   `maxLen` went from 64 to 256, past the byte readers' 64-char starting buffer. It
   reached 688/1678 in 300s that day, so its August figures are not comparable with
