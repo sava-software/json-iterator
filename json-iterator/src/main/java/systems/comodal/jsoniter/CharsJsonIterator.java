@@ -415,11 +415,13 @@ final class CharsJsonIterator extends BaseJsonIterator {
         return false;
       }
     }
-    if (i < tail && buf[i] == '"') {
+    // A quote inside a name is escaped in the document, so one in `field` can only have
+    // matched the closing quote, and the comparison ran on past the name.
+    if (i < tail && buf[i] == '"' && field.indexOf('"') < 0) {
       head = i + 1;
       return true;
     }
-    // The name continues past the compared prefix, or the buffer ended.
+    // The name ended before the compared prefix, or continues past it, or the buffer ended.
     skipPastEndQuote();
     return false;
   }
@@ -476,7 +478,10 @@ final class CharsJsonIterator extends BaseJsonIterator {
   }
 
   @Override
-  <C> boolean breakOut(final C context, final ContextFieldBufferPredicate<C> fieldBufferFunction, final int offset, final int len) {
+  <C> boolean breakOut(final C context,
+                       final ContextFieldBufferPredicate<C> fieldBufferFunction,
+                       final int offset,
+                       final int len) {
     if (numEscapes > 0) {
       final char[] chars = handleEscapes(offset, len);
       return !fieldBufferFunction.test(context, chars, 0, chars.length, this);
@@ -496,7 +501,10 @@ final class CharsJsonIterator extends BaseJsonIterator {
   }
 
   @Override
-  <C, R> R apply(final C context, final ContextFieldBufferFunction<C, R> fieldBufferFunction, final int offset, final int len) {
+  <C, R> R apply(final C context,
+                 final ContextFieldBufferFunction<C, R> fieldBufferFunction,
+                 final int offset,
+                 final int len) {
     if (numEscapes > 0) {
       final char[] chars = handleEscapes(offset, len);
       return fieldBufferFunction.apply(context, chars, 0, chars.length, this);

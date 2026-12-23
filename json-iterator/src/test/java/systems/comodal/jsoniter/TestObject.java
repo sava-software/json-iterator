@@ -109,6 +109,47 @@ final class TestObject {
   }
 
   @Test
+  void test_skip_until_name_with_a_quote_ends_at_the_closing_quote() {
+    // regression: an unescaped quote did not end the name in the document, so a name
+    // holding one could match on into the value and the members after it
+    assertNull(factory.create("{\"a\":1,\"b\":2}").skipUntil("a\":1,\"b"));
+    assertNull(factory.create("{\"a\":\"b\"}").skipUntil("a\":\"b"));
+    assertNull(factory.create("{\"a\":1}").skipUntil("a\":1}x"));
+    // the document ends exactly where the comparison does
+    assertThrows(JsonException.class, () -> factory.create("{\"a\":1").skipUntil("a\":1"));
+    assertEquals(5, factory.create("{\"a\\\"b\":5}").skipUntil("a\"b").readInt());
+  }
+
+  @Test
+  void test_skip_until_finds_exactly_the_names_in_the_document() {
+    final var documents = Map.of(
+        "{\"a\":\"b\",\"b\":1}", Map.of("a", "b", "b", "1"),
+        "{\"a\":1,\"b\":2}", Map.of("a", "1", "b", "2"),
+        "{\"a\\\"b\":1,\"b\":\"\\\\a\"}", Map.of("a\"b", "1", "b", "\\a"),
+        "{\"a\\\\\":\"a\",\"\":1,\"ab\":2}", Map.of("a\\", "a", "", "1", "ab", "2"),
+        "{\"\":\"\",\"a\":\"\\\"\"}", Map.of("", "", "a", "\"")
+    );
+    final char[] alphabet = {'a', 'b', '"', '\\', ':', ',', '1'};
+    int names = 1;
+    for (int length = 0; length <= 5; ++length, names *= alphabet.length) {
+      final char[] chars = new char[length];
+      for (int n = 0; n < names; ++n) {
+        for (int i = 0, rest = n; i < length; ++i, rest /= alphabet.length) {
+          chars[i] = alphabet[rest % alphabet.length];
+        }
+        final var name = new String(chars);
+        documents.forEach((json, members) -> {
+          final var ji = factory.create(json).skipUntil(name);
+          final var value = ji == null
+              ? null
+              : ji.whatIsNext() == ValueType.STRING ? ji.readString() : ji.readNumberAsString();
+          assertEquals(members.get(name), value, () -> name + " in " + json);
+        });
+      }
+    }
+  }
+
+  @Test
   void test_skip_until_from_stream() {
     final var bytes = TRICKY_FIELDS_JSON.getBytes(StandardCharsets.UTF_8);
     final var ji = JsonIterator.parse(new ByteArrayInputStream(bytes));
