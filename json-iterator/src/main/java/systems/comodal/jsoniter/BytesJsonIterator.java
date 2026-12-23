@@ -609,7 +609,8 @@ class BytesJsonIterator extends BaseJsonIterator {
   }
 
   private int parseMultiByteString(int j) {
-    boolean isExpectingLowSurrogate = false;
+    // the position after an escaped high surrogate, where its low half has to start
+    int lowSurrogateStart = -1;
     for (int bc; head < tail; ) {
       bc = buf[head++];
       if (bc == '"') {
@@ -656,14 +657,12 @@ class BytesJsonIterator extends BaseJsonIterator {
               throw reportError("parseMultiByteString", "incomplete string");
             }
             bc += JHex.decode(buf[head++]);
-            if (isExpectingLowSurrogate) {
-              if (Character.isLowSurrogate((char) bc)) {
-                isExpectingLowSurrogate = false;
-              } else {
+            if (lowSurrogateStart == head - 6) {
+              if (!Character.isLowSurrogate((char) bc)) {
                 throw new JsonException("invalid surrogate");
               }
             } else if (Character.isHighSurrogate((char) bc)) {
-              isExpectingLowSurrogate = true;
+              lowSurrogateStart = head;
             } else if (Character.isLowSurrogate((char) bc)) {
               throw new JsonException("invalid surrogate");
             }
@@ -751,7 +750,8 @@ class BytesJsonIterator extends BaseJsonIterator {
   }
 
   private void skipPastMultiByteEndQuote() {
-    boolean isExpectingLowSurrogate = false;
+    // the position after an escaped high surrogate, where its low half has to start
+    int lowSurrogateStart = -1;
     for (int bc; head < tail; ) {
       bc = buf[head++];
       if (bc == '"') {
@@ -788,14 +788,12 @@ class BytesJsonIterator extends BaseJsonIterator {
               throw reportError("skipPastMultiByteEndQuote", "incomplete string");
             }
             bc += JHex.decode(buf[head++]);
-            if (isExpectingLowSurrogate) {
-              if (Character.isLowSurrogate((char) bc)) {
-                isExpectingLowSurrogate = false;
-              } else {
+            if (lowSurrogateStart == head - 6) {
+              if (!Character.isLowSurrogate((char) bc)) {
                 throw new JsonException("invalid surrogate");
               }
             } else if (Character.isHighSurrogate((char) bc)) {
-              isExpectingLowSurrogate = true;
+              lowSurrogateStart = head;
             } else if (Character.isLowSurrogate((char) bc)) {
               throw new JsonException("invalid surrogate");
             }

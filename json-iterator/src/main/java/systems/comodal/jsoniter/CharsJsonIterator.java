@@ -144,7 +144,8 @@ final class CharsJsonIterator extends BaseJsonIterator {
   @Override
   void skipPastEndQuote() {
     char c;
-    boolean isExpectingLowSurrogate = false;
+    // the position after an escaped high surrogate, where its low half has to start
+    int lowSurrogateStart = -1;
     while (head < tail) {
       c = buf[head++];
       if (c == '"') {
@@ -174,14 +175,12 @@ final class CharsJsonIterator extends BaseJsonIterator {
               throw reportError("skipPastEndQuote", "incomplete string");
             }
             bc += JHex.decode(buf[head++]);
-            if (isExpectingLowSurrogate) {
-              if (Character.isLowSurrogate((char) bc)) {
-                isExpectingLowSurrogate = false;
-              } else {
+            if (lowSurrogateStart == head - 6) {
+              if (!Character.isLowSurrogate((char) bc)) {
                 throw new JsonException("invalid surrogate");
               }
             } else if (Character.isHighSurrogate((char) bc)) {
-              isExpectingLowSurrogate = true;
+              lowSurrogateStart = head;
             } else if (Character.isLowSurrogate((char) bc)) {
               throw new JsonException("invalid surrogate");
             }
@@ -228,7 +227,8 @@ final class CharsJsonIterator extends BaseJsonIterator {
     final char[] chars = new char[len - numEscapes];
     char c;
     int i = 0;
-    boolean expectingLowSurrogate = false;
+    // the position after an escaped high surrogate, where its low half has to start
+    int lowSurrogateStart = -1;
     for (int j = from, to = from + len; j < to; ++j, ++i) {
       c = buf[j];
       if (c == '\\') {
@@ -246,14 +246,12 @@ final class CharsJsonIterator extends BaseJsonIterator {
                 + (JHex.decode(buf[++j]) << 8)
                 + (JHex.decode(buf[++j]) << 4)
                 + JHex.decode(buf[++j]));
-            if (expectingLowSurrogate) {
-              if (Character.isLowSurrogate(c)) {
-                expectingLowSurrogate = false;
-              } else {
+            if (lowSurrogateStart == j - 5) {
+              if (!Character.isLowSurrogate(c)) {
                 throw new JsonException("invalid surrogate");
               }
             } else if (Character.isHighSurrogate(c)) {
-              expectingLowSurrogate = true;
+              lowSurrogateStart = j + 1;
             } else if (Character.isLowSurrogate(c)) {
               throw new JsonException("invalid surrogate");
             }
