@@ -35,15 +35,13 @@ unmatched-accepted-row check that would announce a filtered-away acceptance can 
 fire here. A `@NullMarked` arriving in any main or test source (the PIT recompile merges
 the same-package test sources into one root, and JUnit already makes `org.jspecify`
 readable) would silently remove those kills; the only trace would be the population
-line, which reads a git-ignored machine-local stash, so a fresh clone sees nothing. Two
-guards therefore fail the build on any class carrying an `org.jspecify.annotations`
-annotation (the whole family, since which of them the filter reads is PIT's to widen):
-`jspecifyGuard`, under `check`, reads the ordinary main and test class outputs and never
-touches the PIT recompile or its tree lock; `jspecifyGuardPitest`, ahead of every PIT
-suite, reads the recompile itself (`build/mutation-classes`, the classes the filter
-reads). So adopting JSpecify here starts by deciding the filter, not by losing kills.
-A `module-info` `@NullMarked`
-cannot reach PIT here, because the recompile strips `module-info`.
+line, which reads a git-ignored machine-local stash, so a fresh clone sees nothing.
+`jspecifyGuardPitest`, ahead of every PIT suite, therefore fails the build when a class
+in the recompile (`build/mutation-classes`, the classes the filter reads) carries an
+`org.jspecify.annotations` annotation: the whole family, since which of them the filter
+reads is PIT's to widen. So adopting JSpecify here starts by deciding the filter, not by
+losing kills. A `module-info` `@NullMarked` cannot reach PIT here, because the recompile
+strips `module-info`.
 
 ## The class path is PIT's world
 

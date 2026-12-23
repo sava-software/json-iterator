@@ -106,47 +106,16 @@ hardening {
 // @NullMarked default (on the method, its class, an enclosing class or the package's
 // package-info) before it runs, and the ratchet compares only unkilled rows, so a nullness
 // annotation arriving anywhere in the tree PIT mutates would silently remove those kills.
-// Nothing here is annotated. Two guards fail the build the day something is, so the
-// filter's effect is decided on purpose rather than discovered from a population line —
-// HARDENING_NOTES.md, "The mutator set". Both read class files, not sources: JSpecify's
-// annotations have runtime retention, so any source spelling of one leaves its type
-// descriptor, "Lorg/jspecify/annotations/<Name>;", in the class file, where a string or
-// class literal naming the type does not (a variable declared of the annotation type does,
-// in the debug tables; a loud false failure, never a missed hit). The whole package trips
-// it, not just NullMarked: which members the filter reads is PIT's to widen.
-//  - jspecifyGuard, under 'check', reads the ordinary main and test class outputs, which
-//    'check' compiles anyway; it never touches the PIT recompile or its tree lock.
-//  - jspecifyGuardPitest, ahead of every pitest task, reads the plugin's PIT recompile
-//    (compileForPitest → build/mutation-classes), the very classes PIT's filter reads:
-//    merged main and test sources, recompileExcludes applied, module-info stripped. The
-//    local gate runs the suites outside 'check', and compileForPitest is already in their graph.
-val jspecifyGuard = tasks.register("jspecifyGuard") {
-  description = "Fails when a compiled main or test class carries a JSpecify annotation"
-  // local vals and inline logic only: a script-level reference captured by doLast is not
-  // configuration-cacheable (the two scans are therefore spelled out twice)
-  val classes = files(sourceSets.main.get().output.classesDirs, sourceSets.test.get().output.classesDirs)
-    .asFileTree.matching { include("**/*.class"); exclude("**/module-info.class") }
-  val projectDirectory = layout.projectDirectory.asFile
-  val marker = layout.buildDirectory.file("hardening/jspecifyGuard.ok")
-  inputs.files(classes)
-  outputs.file(marker)
-  doLast {
-    val hits = classes.files
-      .filter { String(it.readBytes(), Charsets.ISO_8859_1).contains("Lorg/jspecify/annotations/") }
-      .map { it.relativeTo(projectDirectory).path }
-      .sorted()
-    if (hits.isNotEmpty()) {
-      throw GradleException(
-        "Compiled classes carry a JSpecify annotation: $hits. PIT 1.30.2's JSpecify filter drops the " +
-            "NULL_RETURNS mutants under a @NullMarked default without a status; decide the filter " +
-            "on purpose first (HARDENING_NOTES.md, \"The mutator set\")."
-      )
-    }
-    marker.get().asFile.apply { parentFile.mkdirs(); writeText("no JSpecify annotations\n") }
-  }
-}
-tasks.named("check") { dependsOn(jspecifyGuard) }
-
+// Nothing here is annotated. This guard, ahead of every pitest task, fails the day something
+// is, so the filter's effect is decided on purpose rather than discovered from a population
+// line — HARDENING_NOTES.md, "The mutator set". It reads the plugin's PIT recompile
+// (compileForPitest → build/mutation-classes), the very classes PIT's filter reads: merged
+// main and test sources, recompileExcludes applied, module-info stripped. It reads class
+// files, not sources: JSpecify's annotations have runtime retention, so any source spelling
+// of one leaves its type descriptor, "Lorg/jspecify/annotations/<Name>;", in the class file,
+// where a string or class literal naming the type does not (a variable declared of the
+// annotation type does, in the debug tables; a loud false failure, never a missed hit). The
+// whole package trips it, not just NullMarked: which members the filter reads is PIT's to widen.
 val jspecifyGuardPitest = tasks.register("jspecifyGuardPitest") {
   description = "Fails when a class PIT mutates carries a JSpecify annotation"
   val recompiled = tasks.named("compileForPitest").map { it.outputs.files.asFileTree.matching { include("**/*.class") } }
