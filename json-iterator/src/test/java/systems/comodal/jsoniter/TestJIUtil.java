@@ -4,10 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.HexFormat;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.abort;
 
 final class TestJIUtil {
@@ -226,7 +223,8 @@ final class TestJIUtil {
         final var tail = "a".repeat(window - 1 - i);
         final int offset = i;
         assertEquals(head + escape + tail, JIUtil.escapeJson(head + c + tail),
-            () -> "offset " + offset + " of 0x" + Integer.toHexString(c));
+            () -> "offset " + offset + " of 0x" + Integer.toHexString(c)
+        );
       }
     }
   }
@@ -365,6 +363,56 @@ final class TestJIUtil {
     expected = "      \\\"spaces and newlines before quote\\\"";
     assertEquals(expected, JIUtil.escapeQuotesRemoveNewLines(json));
     assertEquals(expected, JIUtil.escapeQuotesRemoveNewLinesChecked(json));
+  }
+
+  @Test
+  void testRemovedLineBreakKeepsTheBackslashesBeforeIt() {
+    // Regression: when the first special character was a line break, the checked
+    // variant forgot the backslash before it and escaped the quote after it again,
+    // which left an unescaped quote in the output.
+    for (final var lineBreak : new String[]{"\n", "\r", "\r\n"}) {
+      final var escapedQuote = "say \\" + lineBreak + "\"hi";
+      assertEquals("say \\\"hi", JIUtil.escapeQuotesRemoveNewLines(escapedQuote));
+      assertEquals("say \\\"hi", JIUtil.escapeQuotesRemoveNewLinesChecked(escapedQuote));
+      // an even run escapes itself, so the quote still needs a backslash
+      final var bareQuote = "say \\\\" + lineBreak + "\"hi";
+      assertEquals("say \\\\\\\"hi", JIUtil.escapeQuotesRemoveNewLines(bareQuote));
+      assertEquals("say \\\\\\\"hi", JIUtil.escapeQuotesRemoveNewLinesChecked(bareQuote));
+    }
+  }
+
+  /// Drops the line breaks, then escapes each quote that an even run of backslashes precedes.
+  private static String referenceEscapeQuotesRemoveNewLines(final String str) {
+    final var kept = str.replace("\n", "").replace("\r", "");
+    final var escaped = new StringBuilder();
+    int backslashes = 0;
+    for (int i = 0; i < kept.length(); ++i) {
+      final char c = kept.charAt(i);
+      if (c == '"' && backslashes % 2 == 0) {
+        escaped.append('\\');
+      }
+      escaped.append(c);
+      backslashes = c == '\\' ? backslashes + 1 : 0;
+    }
+    return escaped.toString();
+  }
+
+  @Test
+  void testEscapeQuotesRemoveNewLinesMatchesTheReferenceOnEveryShortString() {
+    final char[] alphabet = {'\\', '"', '\n', '\r', 'a'};
+    int strings = 1;
+    for (int length = 0; length <= 6; ++length, strings *= alphabet.length) {
+      final char[] chars = new char[length];
+      for (int n = 0; n < strings; ++n) {
+        for (int i = 0, rest = n; i < length; ++i, rest /= alphabet.length) {
+          chars[i] = alphabet[rest % alphabet.length];
+        }
+        final var str = new String(chars);
+        final var expected = referenceEscapeQuotesRemoveNewLines(str);
+        assertEquals(expected, JIUtil.escapeQuotesRemoveNewLines(str), str);
+        assertEquals(expected, JIUtil.escapeQuotesRemoveNewLinesChecked(str), str);
+      }
+    }
   }
 
   @Test

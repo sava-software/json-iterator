@@ -314,7 +314,7 @@ public final class JIUtil {
     final char[] chars = str.toCharArray();
     final char[] escaped = new char[chars.length << 1];
 
-    int from, to, dest;
+    int from, to, dest, escapes = 0;
     if (firstIdx < 0) {
       from = 0;
       to = 0;
@@ -326,6 +326,10 @@ public final class JIUtil {
         from = firstIdx;
         dest = firstIdx + 1;
       } else {
+        // once the line break is gone, the backslashes before it precede what follows it
+        for (int i = firstIdx; i > 0 && chars[i - 1] == '\\'; --i) {
+          ++escapes;
+        }
         from = firstIdx + 1;
         dest = firstIdx;
       }
@@ -333,7 +337,7 @@ public final class JIUtil {
     }
 
     char c;
-    for (int escapes = 0; ; ++to) {
+    for (; ; ++to) {
       if (to == chars.length) {
         // dest distinguishes "nothing emitted" from a flush for a quote at
         // index 0, which also leaves from == 0
