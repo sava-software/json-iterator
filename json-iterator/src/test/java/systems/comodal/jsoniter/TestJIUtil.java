@@ -381,13 +381,12 @@ final class TestJIUtil {
     }
   }
 
-  /// Drops the line breaks, then escapes each quote that an even run of backslashes precedes.
-  private static String referenceEscapeQuotesRemoveNewLines(final String str) {
-    final var kept = str.replace("\n", "").replace("\r", "");
+  /// Escapes each quote that an even run of backslashes precedes.
+  private static String referenceEscapeQuotes(final String str) {
     final var escaped = new StringBuilder();
     int backslashes = 0;
-    for (int i = 0; i < kept.length(); ++i) {
-      final char c = kept.charAt(i);
+    for (int i = 0; i < str.length(); ++i) {
+      final char c = str.charAt(i);
       if (c == '"' && backslashes % 2 == 0) {
         escaped.append('\\');
       }
@@ -397,8 +396,17 @@ final class TestJIUtil {
     return escaped.toString();
   }
 
+  /// The same instance comes back when there is nothing to change.
+  private static void assertEscaped(final String str, final String expected, final String actual) {
+    if (expected.equals(str)) {
+      assertSame(str, actual, str);
+    } else {
+      assertEquals(expected, actual, str);
+    }
+  }
+
   @Test
-  void testEscapeQuotesRemoveNewLinesMatchesTheReferenceOnEveryShortString() {
+  void testEscapeQuotesMatchesTheReferenceOnEveryShortString() {
     final char[] alphabet = {'\\', '"', '\n', '\r', 'a'};
     int strings = 1;
     for (int length = 0; length <= 6; ++length, strings *= alphabet.length) {
@@ -408,9 +416,12 @@ final class TestJIUtil {
           chars[i] = alphabet[rest % alphabet.length];
         }
         final var str = new String(chars);
-        final var expected = referenceEscapeQuotesRemoveNewLines(str);
-        assertEquals(expected, JIUtil.escapeQuotesRemoveNewLines(str), str);
-        assertEquals(expected, JIUtil.escapeQuotesRemoveNewLinesChecked(str), str);
+        final var escaped = referenceEscapeQuotes(str);
+        assertEscaped(str, escaped, JIUtil.escapeQuotes(str));
+        assertEscaped(str, escaped, JIUtil.escapeQuotesChecked(str));
+        final var oneLine = referenceEscapeQuotes(str.replace("\n", "").replace("\r", ""));
+        assertEscaped(str, oneLine, JIUtil.escapeQuotesRemoveNewLines(str));
+        assertEscaped(str, oneLine, JIUtil.escapeQuotesRemoveNewLinesChecked(str));
       }
     }
   }

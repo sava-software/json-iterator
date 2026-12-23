@@ -190,34 +190,21 @@ public final class JIUtil {
     return n;
   }
 
+  /// The number of consecutive backslashes directly before `index`.
+  private static int precedingBackslashes(final String str, final int index) {
+    int i = index;
+    while (i > 0 && str.charAt(i - 1) == '\\') {
+      --i;
+    }
+    return index - i;
+  }
+
   public static String escapeQuotesChecked(final String str) {
-    final int len = str.length();
-    int from = 0;
-    do {
-      from = str.indexOf('"', from);
-      if (from < 0) {
-        return str;
+    for (int quote = str.indexOf('"'); quote >= 0; quote = str.indexOf('"', quote + 1)) {
+      if ((precedingBackslashes(str, quote) & 1) == 0) {
+        return escapeQuotes(str, quote);
       }
-      int i = from - 1;
-      if (i < 0) {
-        return escapeQuotes(str, from);
-      }
-      if (str.charAt(i) == '\\') {
-        int escapes = 1;
-        while (--i >= 0) {
-          if (str.charAt(i) == '\\') {
-            ++escapes;
-          } else {
-            break;
-          }
-        }
-        if ((escapes & 1) == 0) {
-          return escapeQuotes(str, from);
-        }
-      } else {
-        return escapeQuotes(str, from);
-      }
-    } while (++from < len);
+    }
     return str;
   }
 
@@ -233,23 +220,17 @@ public final class JIUtil {
     if (firstUnescapedQuote < 0) {
       from = 0;
       to = 0;
-    } else if (firstUnescapedQuote > 0) {
+    } else {
       System.arraycopy(chars, 0, escaped, 0, firstUnescapedQuote);
       escaped[firstUnescapedQuote] = '\\';
       from = firstUnescapedQuote;
       to = firstUnescapedQuote + 1;
-    } else {
-      escaped[0] = '\\';
-      from = 0;
-      to = 1;
     }
 
     char c;
     for (int escapes = 0, dest = to; ; ++to) {
       if (to == chars.length) {
-        // dest distinguishes "no escape emitted" from a flush for a quote at
-        // index 0, which also leaves from == 0
-        if (from == 0 && dest == 0) {
+        if (dest == 0) {
           return str;
         } else {
           final int len = to - from;
@@ -277,30 +258,10 @@ public final class JIUtil {
 
   public static String escapeQuotesRemoveNewLinesChecked(final String str) {
     final int len = str.length();
-    for (int from = 0; from < len; ++from) {
-      final char c = str.charAt(from);
-      if (c == '"') {
-        int i = from - 1;
-        if (i < 0) {
-          return escapeQuotesRemoveNewLines(str, from);
-        }
-        if (str.charAt(i) == '\\') {
-          int escapes = 1;
-          while (--i >= 0) {
-            if (str.charAt(i) == '\\') {
-              ++escapes;
-            } else {
-              break;
-            }
-          }
-          if ((escapes & 1) == 0) {
-            return escapeQuotesRemoveNewLines(str, from);
-          }
-        } else {
-          return escapeQuotesRemoveNewLines(str, from);
-        }
-      } else if (c == '\n' || c == '\r') {
-        return escapeQuotesRemoveNewLines(str, from);
+    for (int i = 0; i < len; ++i) {
+      final char c = str.charAt(i);
+      if (c == '\n' || c == '\r' || (c == '"' && (precedingBackslashes(str, i) & 1) == 0)) {
+        return escapeQuotesRemoveNewLines(str, i);
       }
     }
     return str;
@@ -327,9 +288,7 @@ public final class JIUtil {
         dest = firstIdx + 1;
       } else {
         // once the line break is gone, the backslashes before it precede what follows it
-        for (int i = firstIdx; i > 0 && chars[i - 1] == '\\'; --i) {
-          ++escapes;
-        }
+        escapes = precedingBackslashes(str, firstIdx);
         from = firstIdx + 1;
         dest = firstIdx;
       }
