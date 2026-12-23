@@ -127,6 +127,9 @@ final class TestDoubleParser {
     assertParses("2e-327");
     assertParses("-2e-327");
     assertParses("17628e-331");
+    // Rounds up out of the significand at the smallest normal exponent.
+    assertParses("4.450147717014402766e-308");
+    assertParses("-4.450147717014402766e-308");
     // Sweep the subnormal-to-zero transition.
     for (int d = 1; d <= 9; ++d) {
       for (int e = -345; e <= -300; ++e) {
@@ -181,6 +184,9 @@ final class TestDoubleParser {
     assertParses("8406501.5");
     // Rounding overflow into the next binary exponent (2^25 - 1 rounds up).
     assertParses("33554431");
+    // The same at the smallest normal exponent.
+    assertParses("2.3509887E-38");
+    assertParses("-2.3509887E-38");
     assertParses("33554430");
     assertParses("33554433");
     // 2^24 neighborhood.

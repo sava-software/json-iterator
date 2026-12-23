@@ -8,8 +8,7 @@ import java.lang.management.ManagementFactory;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /// Asserts the allocation guarantees the sized readers exist for. PIT cannot
@@ -100,7 +99,8 @@ final class TestAllocation {
     assertTrue(
         allocated > 0 && allocated <= 8192,
         "decoding " + text.length() + " chars from a 2-char buffer allocated " + allocated
-            + " bytes; bounded doubling costs a few hundred");
+            + " bytes; bounded doubling costs a few hundred"
+    );
   }
 
   /// Field names decode through the ascii fast path's
@@ -141,7 +141,8 @@ final class TestAllocation {
     assertTrue(
         allocated > 0 && allocated <= 8192,
         "129 lengthening field names allocated " + allocated
-            + " bytes; doubling headroom costs about 900, exact sizing about 33000");
+            + " bytes; doubling headroom costs about 900, exact sizing about 33000"
+    );
   }
 
   /// readBigDecimalDropZeroes drops the zeros at the end of a fraction from the
@@ -159,7 +160,8 @@ final class TestAllocation {
     assertTrue(
         allocated <= 1024,
         "reading 1. and 20,000 zeros allocated " + allocated
-            + " bytes; the result alone is 40 bytes, converting every zero and stripping them about 800 KB");
+            + " bytes; the result alone is 40 bytes, converting every zero and stripping them about 800 KB"
+    );
 
     // A number made only of zeros is zero, so nothing is converted at all.
     final byte[] zeros = ('"' + "0".repeat(20_000) + '"').getBytes(StandardCharsets.US_ASCII);
@@ -169,7 +171,118 @@ final class TestAllocation {
     assertTrue(
         allocatedForZeros <= 1024,
         "reading a string of 20,000 zeros allocated " + allocatedForZeros
-            + " bytes; converting them allocates for every digit");
+            + " bytes; converting them allocates for every digit"
+    );
+  }
+
+  @Test
+  void test_ordinary_doubles_and_floats_allocate_nothing() {
+    // the last has the most digits the fast path takes
+    for (final var number : new String[]{
+        "0", "-1.5", "0.25", "909.909", "1234567.089",
+        "1e5", "1E5", "-9.09e+10", "1.5e-9", "2e09", "2e90",
+        "-1234567890.123456789"
+    }) {
+      for (final var json : new String[]{number, '"' + number + '"'}) {
+        final byte[] bytes = json.getBytes(StandardCharsets.US_ASCII);
+        final var bytesIterator = JsonIterator.parse(bytes);
+        assertEquals(0, minAllocated(() -> primitiveSink = Double.doubleToRawLongBits(bytesIterator.reset(bytes).readDouble())), json);
+        assertEquals(0, minAllocated(() -> primitiveSink = Float.floatToRawIntBits(bytesIterator.reset(bytes).readFloat())), json);
+        final char[] chars = json.toCharArray();
+        final var charsIterator = JsonIterator.parse(chars);
+        assertEquals(0, minAllocated(() -> primitiveSink = Double.doubleToRawLongBits(charsIterator.reset(chars).readDouble())), json);
+        assertEquals(0, minAllocated(() -> primitiveSink = Float.floatToRawIntBits(charsIterator.reset(chars).readFloat())), json);
+      }
+    }
+  }
+
+  @Test
+  void test_matching_ascii_field_names_allocates_nothing() {
+    // a bracket sits next to the backslash that ends the fast scan, the chars of the
+    // long name OR to 0x7F, and the last name is too close to the end for a whole word
+    final var matcher = FieldMatcher.of("ab", "computeUnitsConsumed", "abcdefghijkl", "x]y");
+    final var json = "{\"abcdefghijkl\":3,\"ab\":1,\"computeUnitsConsumed\":4,\"x]y\":2}";
+    final FieldIndexPredicate fields = (index, ji) -> {
+      primitiveSink = index;
+      ji.skip();
+      return true;
+    };
+    final byte[] bytes = json.getBytes(StandardCharsets.US_ASCII);
+    final var bytesIterator = JsonIterator.parse(bytes);
+    assertEquals(0, minAllocated(() -> bytesIterator.reset(bytes).testObject(matcher, fields)));
+    final char[] chars = json.toCharArray();
+    final var charsIterator = JsonIterator.parse(chars);
+    assertEquals(0, minAllocated(() -> charsIterator.reset(chars).testObject(matcher, fields)));
+  }
+
+  @Test
+  void test_matching_compares_an_ascii_name_in_place() {
+    // the last three chars do not fill a whole word before the document ends, so they are
+    // read one at a time
+    for (final var name : new String[]{"n".repeat(1_003), "n".repeat(1_002) + ']'}) {
+      final var matcher = FieldMatcher.of(name);
+      final byte[] json = ('"' + name + '"').getBytes(StandardCharsets.US_ASCII);
+      assertEquals(0, JsonIterator.parse(json, 1).matchString(matcher));
+      final long allocated = minAllocated(() -> primitiveSink = JsonIterator.parse(json, 1).matchString(matcher));
+      assertTrue(
+          allocated <= 256,
+          "matching a 1,000 character name allocated " + allocated
+              + " bytes; the iterator and its one-char buffer take about 64, a copy of the name 2,000"
+      );
+    }
+  }
+
+  @Test
+  void test_skip_until_compares_the_name_in_place() {
+    for (final var name : new String[]{"n".repeat(1_000), "\0" + "n".repeat(999)}) {
+      final byte[] json = ("{\"" + name + "\":1}").getBytes(StandardCharsets.US_ASCII);
+      // correctness first: the bound below only means something if the name is found
+      assertEquals(1, JsonIterator.parse(json, 1).skipUntil(name).readInt());
+      final long allocated = minAllocated(() -> referenceSink = JsonIterator.parse(json, 1).skipUntil(name));
+      assertTrue(
+          allocated <= 256,
+          "finding a 1,000 character name allocated " + allocated
+              + " bytes; the iterator and its one-char buffer take about 64, a copy of the name 2,000"
+      );
+    }
+  }
+
+  @Test
+  void test_skip_until_does_not_copy_the_names_it_passes() {
+    final var name = "n".repeat(1_000);
+    // past the first difference an escape only has to be valid
+    final var escaped = "{\"" + name + "\\n\":1}";
+    final byte[] bytes = escaped.getBytes(StandardCharsets.US_ASCII);
+    assertNull(JsonIterator.parse(bytes, 1).skipUntil("z"));
+    assertPassedInPlace(minAllocated(() -> referenceSink = JsonIterator.parse(bytes, 1).skipUntil("z")));
+    final char[] chars = escaped.toCharArray();
+    assertNull(JsonIterator.parse(chars).skipUntil("z"));
+    assertPassedInPlace(minAllocated(() -> referenceSink = JsonIterator.parse(chars).skipUntil("z")));
+
+    // from chars, a name without escapes is compared where it is, even if the sought
+    // name is longer than the rest of the document
+    final char[] plain = ("{\"" + name + "\":1}").toCharArray();
+    final var longer = name + "\":1}n";
+    assertNull(JsonIterator.parse(plain).skipUntil(longer));
+    assertPassedInPlace(minAllocated(() -> referenceSink = JsonIterator.parse(plain).skipUntil(longer)));
+  }
+
+  private static void assertPassedInPlace(final long allocated) {
+    assertTrue(
+        allocated <= 256,
+        "passing a 1,000 character name allocated " + allocated
+            + " bytes; the iterator takes about 64, a copy of the name 2,000"
+    );
+  }
+
+  @Test
+  void test_checked_quote_escaping_allocates_nothing_without_a_change() {
+    for (final var str : new String[]{"n".repeat(4_096), "\\\"n".repeat(1_024)}) {
+      assertSame(str, JIUtil.escapeQuotesChecked(str));
+      assertEquals(0, minAllocated(() -> referenceSink = JIUtil.escapeQuotesChecked(str)));
+      assertSame(str, JIUtil.escapeQuotesRemoveNewLinesChecked(str));
+      assertEquals(0, minAllocated(() -> referenceSink = JIUtil.escapeQuotesRemoveNewLinesChecked(str)));
+    }
   }
 
   @Test
