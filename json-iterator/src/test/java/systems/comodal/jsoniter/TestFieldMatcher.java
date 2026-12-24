@@ -7,6 +7,7 @@ import systems.comodal.jsoniter.factories.JsonIteratorFactory;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -140,6 +141,17 @@ final class TestFieldMatcher {
   }
 
   @Test
+  void test_matcher_keeps_its_names_when_the_array_changes() {
+    final var names = new String[]{"name", "kind"};
+    final var base = FieldMatcher.of(names);
+    names[0] = "docs";
+    assertEquals("name", base.name(0));
+    final var extended = FieldMatcher.of(base, "docs");
+    assertEquals(0, extended.match("name".toCharArray(), 0, 4));
+    assertEquals(2, extended.match("docs".toCharArray(), 0, 4));
+  }
+
+  @Test
   void test_match_string_value() {
     final var matcher = FieldMatcher.of("processed", "confirmed", "finalized");
     final var ji = factory.create("""
@@ -188,18 +200,19 @@ final class TestFieldMatcher {
     final long[] values = new long[2];
     final long all = (1L << matcher.numFields()) - 1;
     ji.testObject(values, matcher, (context, mask, fieldIndex, jsonIterator) -> {
-      switch (fieldIndex) {
-        case 0 -> context[0] = jsonIterator.readLong();
-        case 1 -> context[1] = jsonIterator.readLong();
-        default -> {
-          assertTrue(fieldIndex < 0, "unexpected known field after break-out");
-          jsonIterator.skip();
-          return mask;
+          switch (fieldIndex) {
+            case 0 -> context[0] = jsonIterator.readLong();
+            case 1 -> context[1] = jsonIterator.readLong();
+            default -> {
+              assertTrue(fieldIndex < 0, "unexpected known field after break-out");
+              jsonIterator.skip();
+              return mask;
+            }
+          }
+          final long seen = mask | (1L << fieldIndex);
+          return seen == all ? ContextFieldIndexMaskedPredicate.BREAK_OUT : seen;
         }
-      }
-      final long seen = mask | (1L << fieldIndex);
-      return seen == all ? ContextFieldIndexMaskedPredicate.BREAK_OUT : seen;
-    });
+    );
     assertArrayEquals(new long[]{5000, 150}, values);
     // The break-out leaves the iterator inside the object; the caller skips the rest.
     ji.skipRestOfObject();
@@ -284,7 +297,8 @@ final class TestFieldMatcher {
   @Test
   void test_enum_matcher_ignore_case_duplicate_wire_names() {
     assertThrows(IllegalArgumentException.class,
-        () -> FieldMatcher.enumMatcherIgnoreCase(Mode.values(), mode -> mode == Mode.ExactIn ? "same" : "SAME"));
+        () -> FieldMatcher.enumMatcherIgnoreCase(Mode.values(), mode -> mode == Mode.ExactIn ? "same" : "SAME")
+    );
   }
 
   @Test
@@ -313,6 +327,98 @@ final class TestFieldMatcher {
     assertTrue(nullEx.getMessage().contains("expected string, but n"), nullEx.getMessage());
     final var numEx = assertThrows(JsonException.class, () -> factory.create("42").matchStringOrThrow(matcher));
     assertTrue(numEx.getMessage().contains("expected string, but 4"), numEx.getMessage());
+  }
+
+  @Test
+  void test_question_mark_does_not_match_an_unpaired_surrogate() {
+    // regression: the name was compared as UTF-8, where String.getBytes writes '?' for
+    // an unpaired surrogate
+    final var matcher = FieldMatcher.of("?ab");
+    for (final var spelling : List.of("\\uD800ab", "\\uD800a\\u0062")) {
+      final var value = '"' + spelling + '"';
+      assertEquals("\uD800ab", factory.create(value).readString());
+      assertEquals(-1, factory.create(value).matchString(matcher), spelling);
+      final var ex = assertThrows(JsonException.class, () -> factory.create(value).matchStringOrThrow(matcher));
+      assertTrue(ex.getMessage().contains("unmatched value \"\uD800ab\""), ex.getMessage());
+      assertEquals(-1, factory.create(value).applyCharsAsInt(matcher::match), spelling);
+      assertEquals(List.of(-1), fieldIndexes(factory.create('{' + value + ":1}"), matcher), spelling);
+    }
+    assertEquals(0, factory.create("\"?ab\"").matchString(matcher));
+  }
+
+  @Test
+  void test_every_name_matches_only_itself() {
+    // up to three of these in a row; an unpaired half next to the other one is a pair
+    final String[] parts = {"?", "a", "é", "\uFFFD", "\uD83D", "\uDE00", "\uD83D\uDE01"};
+    final var distinct = new LinkedHashSet<String>();
+    for (final var first : parts) {
+      distinct.add(first);
+      for (final var second : parts) {
+        distinct.add(first + second);
+        for (final var third : parts) {
+          distinct.add(first + second + third);
+        }
+      }
+    }
+    final var names = List.copyOf(distinct);
+    final int half = names.size() / 2;
+    final var matcher = FieldMatcher.of(
+        FieldMatcher.of(names.subList(0, half).toArray(String[]::new)),
+        names.subList(half, names.size()).toArray(String[]::new)
+    );
+    for (int i = 0; i < names.size(); ++i) {
+      final var name = names.get(i);
+      assertEquals(name, matcher.name(i));
+      final char[] chars = ('"' + name + '"').toCharArray();
+      assertEquals(i, matcher.match(chars, 1, name.length()), name);
+      assertEquals(i, JsonIterator.parse(chars).matchString(matcher), name);
+
+      final var escaped = new StringBuilder("\"");
+      name.chars().forEach(c -> escaped.append(Character.isSurrogate((char) c) ? String.format("\\u%04X", c) : (char) c));
+      final var value = escaped.append('"').toString();
+      // escaped, a low half needs its high half, and a high half cannot precede another one
+      if (name.contains("\uD83D\uD83D")
+          || name.codePoints().anyMatch(c -> c >= Character.MIN_LOW_SURROGATE && c <= Character.MAX_LOW_SURROGATE)) {
+        assertThrows(JsonException.class, () -> factory.create(value).matchString(matcher), value);
+      } else {
+        assertEquals(i, factory.create(value).matchString(matcher), value);
+        assertEquals(i, factory.create(value).matchStringOrThrow(matcher), value);
+        assertEquals(List.of(i), fieldIndexes(factory.create('{' + value + ":1}"), matcher), value);
+      }
+    }
+  }
+
+  @Test
+  void test_names_are_encoded_as_utf_8() {
+    for (final int c : new int[]{0, 0x7F, 0x80, 0x7FF, 0x800, 0x1234, 0xD7FF, 0xE000, 0xFFFF, 0x10000, 0x12345, 0xE0067, 0x10FFFF}) {
+      final var name = 'a' + Character.toString(c) + 'b';
+      final byte[] utf8 = name.getBytes(StandardCharsets.UTF_8);
+      assertEquals(0, FieldMatcher.of(name).match(utf8, 0, utf8.length), Integer.toHexString(c));
+    }
+  }
+
+  @Test
+  void test_a_name_ends_where_its_span_does() {
+    // the low half past the end is not part of the name
+    final var matcher = FieldMatcher.of("x\uD83D");
+    assertEquals(0, matcher.match("x\uD83D\uDE00".toCharArray(), 0, 2));
+    // nor is one that an earlier, longer value left in the iterator's buffer
+    final var ji = factory.create("[\"x\uD83D\uDE00\",\"x\\uD83D\"]");
+    assertTrue(ji.readArray());
+    assertEquals(-1, ji.matchString(matcher));
+    assertTrue(ji.readArray());
+    assertEquals(0, ji.matchString(matcher));
+  }
+
+  private static List<Integer> fieldIndexes(final JsonIterator ji, final FieldMatcher matcher) {
+    final var indexes = new ArrayList<Integer>();
+    ji.testObject(matcher, (fieldIndex, jsonIterator) -> {
+          indexes.add(fieldIndex);
+          jsonIterator.skip();
+          return true;
+        }
+    );
+    return indexes;
   }
 
   @Test

@@ -47,7 +47,8 @@ public final class JsonFuzz {
       "", "a", "ab", "abcdefg", "abcdefgh", "abcdefghi",
       "abcdefghijklmnop", "abcdefghijklmnopq",
       "prefix--MIDDLE--suffix", "prefix--CENTER--suffix",
-      "поле", "值"
+      "поле", "值",
+      "?" // what String.getBytes writes for an unpaired surrogate
   );
   private static final FieldMatcher MATCHER = FieldMatcher.of(MATCH_NAMES.toArray(String[]::new));
 

@@ -22,7 +22,7 @@ class BytesJsonIterator extends BaseJsonIterator {
   byte[] buf;
   private char[] charBuf;
   // Field name span for the matcher hook: buf itself on the zero-copy fast
-  // path, or a decoded UTF-8 array for escaped names.
+  // path, or null for an escaped or multi-byte name, decoded into charBuf.
   private byte[] fieldBuf;
   private int fieldOffset;
 
@@ -555,24 +555,23 @@ class BytesJsonIterator extends BaseJsonIterator {
     throw reportError("parseFieldName", "incomplete string");
   }
 
-  /// Escaped or multi-byte field names are rare: unescape into charBuf, then
-  /// re-encode so the matcher always sees the decoded name's UTF-8 bytes.
   private int parseFieldNameSlow() {
-    final int len = parse();
-    final byte[] utf8 = new String(charBuf, 0, len).getBytes(StandardCharsets.UTF_8);
-    fieldBuf = utf8;
-    fieldOffset = 0;
-    return utf8.length;
+    fieldBuf = null;
+    return parse();
   }
 
   @Override
   final int matchField(final FieldMatcher matcher, final int len) {
-    return matcher.match(fieldBuf, fieldOffset, len);
+    return fieldBuf == null
+        ? matcher.match(charBuf, 0, len)
+        : matcher.match(fieldBuf, fieldOffset, len);
   }
 
   @Override
   final String fieldString(final int len) {
-    return new String(fieldBuf, fieldOffset, len, StandardCharsets.UTF_8);
+    return fieldBuf == null
+        ? new String(charBuf, 0, len)
+        : new String(fieldBuf, fieldOffset, len, StandardCharsets.UTF_8);
   }
 
   @Override

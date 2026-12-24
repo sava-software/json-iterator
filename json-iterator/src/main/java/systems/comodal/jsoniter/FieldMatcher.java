@@ -3,7 +3,6 @@ package systems.comodal.jsoniter;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.TreeSet;
 import java.util.function.Function;
@@ -33,10 +32,12 @@ public final class FieldMatcher {
   // byte-at-a-time loops build: first byte in the most significant position.
   private static final VarHandle TO_LONG = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.BIG_ENDIAN);
 
+  private final String[] fields;
   private final byte[][] names;
   private final int[] table;
 
-  private FieldMatcher(final byte[][] names, final int[] table) {
+  private FieldMatcher(final String[] fields, final byte[][] names, final int[] table) {
+    this.fields = fields;
     this.names = names;
     this.table = table;
   }
@@ -44,7 +45,8 @@ public final class FieldMatcher {
   public static FieldMatcher of(final String... fields) {
     final byte[][] names = new byte[fields.length][];
     for (int i = 0; i < fields.length; ++i) {
-      names[i] = fields[i].getBytes(StandardCharsets.UTF_8);
+      final char[] chars = fields[i].toCharArray();
+      names[i] = encode(chars, 0, chars.length);
     }
     // Low load factor: expected lookups probe once and unknown names land on
     // an empty slot without a verifying comparison.
@@ -65,7 +67,7 @@ public final class FieldMatcher {
       }
       table[slot] = i;
     }
-    return new FieldMatcher(names, table);
+    return new FieldMatcher(fields.clone(), names, table);
   }
 
   /// Builds a value matcher for an enum: resolves a string value span to the
@@ -136,12 +138,8 @@ public final class FieldMatcher {
   /// subclass dispatcher can delegate unhandled base indices to its parent
   /// without remapping.
   public static FieldMatcher of(final FieldMatcher base, final String... additional) {
-    final byte[][] baseNames = base.names;
-    final var fields = new String[baseNames.length + additional.length];
-    for (int i = 0; i < baseNames.length; ++i) {
-      fields[i] = new String(baseNames[i], StandardCharsets.UTF_8);
-    }
-    System.arraycopy(additional, 0, fields, baseNames.length, additional.length);
+    final var fields = Arrays.copyOf(base.fields, base.fields.length + additional.length);
+    System.arraycopy(additional, 0, fields, base.fields.length, additional.length);
     return of(fields);
   }
 
@@ -173,8 +171,8 @@ public final class FieldMatcher {
       acc |= buf[i];
     }
     if (acc > 0x7F) {
-      final byte[] utf8 = new String(buf, offset, len).getBytes(StandardCharsets.UTF_8);
-      return match(utf8, 0, utf8.length);
+      final byte[] name = encode(buf, offset, len);
+      return match(name, 0, name.length);
     }
     final int mask = table.length - 1;
     int slot = slot(hash(buf, offset, len), mask);
@@ -200,12 +198,39 @@ public final class FieldMatcher {
     return true;
   }
 
+  /// UTF-8, with an unpaired surrogate, which has no UTF-8 form, encoded by the same
+  /// three-byte rule as its neighbours. `String.getBytes` writes '?' for it, and the name
+  /// would then match a declared name holding a question mark.
+  private static byte[] encode(final char[] buf, final int offset, final int len) {
+    final byte[] bytes = new byte[len * 3];
+    int n = 0;
+    for (int i = offset, to = offset + len, c; i < to; i += Character.charCount(c)) {
+      c = Character.codePointAt(buf, i, to);
+      if (c < 0x80) {
+        bytes[n++] = (byte) c;
+      } else if (c < 0x800) {
+        bytes[n++] = (byte) (0xC0 | (c >> 6));
+        bytes[n++] = (byte) (0x80 | (c & 0x3F));
+      } else if (c < 0x10000) {
+        bytes[n++] = (byte) (0xE0 | (c >> 12));
+        bytes[n++] = (byte) (0x80 | ((c >> 6) & 0x3F));
+        bytes[n++] = (byte) (0x80 | (c & 0x3F));
+      } else {
+        bytes[n++] = (byte) (0xF0 | (c >> 18));
+        bytes[n++] = (byte) (0x80 | ((c >> 12) & 0x3F));
+        bytes[n++] = (byte) (0x80 | ((c >> 6) & 0x3F));
+        bytes[n++] = (byte) (0x80 | (c & 0x3F));
+      }
+    }
+    return Arrays.copyOf(bytes, n);
+  }
+
   int numFields() {
     return names.length;
   }
 
   String name(final int fieldIndex) {
-    return new String(names[fieldIndex], StandardCharsets.UTF_8);
+    return fields[fieldIndex];
   }
 
   private static int slot(final long hash, final int mask) {

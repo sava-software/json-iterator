@@ -595,14 +595,12 @@ abstract class BaseJsonIterator implements JsonIterator {
 
   /// Positions head past the field name's closing quote and stashes the
   /// decoded name span for the matchField hook. The returned length is only
-  /// meaningful to the same subclass's hooks (UTF-8 byte length for
-  /// byte-backed iterators, char length for char-backed ones). Unescaped
-  /// names are kept as a zero-copy span of the underlying buffer.
+  /// meaningful to the same subclass's hooks. Unescaped names are kept as a
+  /// zero-copy span of the underlying buffer.
   abstract int parseFieldName();
 
   /// Resolves the field name span stashed by [#parseFieldName()] against the
-  /// matcher — byte-backed iterators match directly against the underlying
-  /// buffer.
+  /// matcher.
   abstract int matchField(final FieldMatcher matcher, final int len);
 
   /// Decodes the span stashed by [#parseFieldName()] to a String — error
