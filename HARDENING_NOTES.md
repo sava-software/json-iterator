@@ -74,9 +74,8 @@ fixture aligned if helper signatures or module access change.
 Coverage probes sit at block *ends*, so a `return f(...)` whose call throws
 for every input reaching it never registers — the line reads `NO_COVERAGE`
 under any test, and its return-value mutants are permanently unexercisable.
-Ten baseline rows are this shape (`DoubleParser.parse` sign/exponent
-bail-outs, `parseFieldEquals` truncation bail-outs), each executed by a test
-asserting the throw's contract. Consequences: a `NO_COVERAGE` row is not
+`DoubleParser.parse`'s sign and exponent bail-outs are this shape, each executed
+by a test asserting the throw's contract. Consequences: a `NO_COVERAGE` row is not
 proof no test reaches the line, and the NC→SURVIVED "trap" concern is void
 for these blocks — the mutants cannot become `SURVIVED`, because that would
 require the block to complete.

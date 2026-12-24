@@ -86,29 +86,21 @@ is not independent proof that an argument covers every accepted sibling.
 
 **Reason** — both paths are result-identical, the
 mutant only changes which one runs (performance/allocation, not behavior):
-- `DoubleParser.parse` scan mutants that route more inputs to `slow()`, which
-  delegates to `Double.parseDouble` — a bit-exact oracle by construction.
-  Empirically confirmed over a ~1M-value deterministic corpus.
 - `readInt`/`readLong` fast-vs-slow path selection and re-routing of
   already-terminated digit runs; `BytesJsonIterator.parse` SWAR-word-loop vs
-  `parseTail` selection; byte field-name/equality guards forcing a full-name
-  scalar parse; `CharsJsonIterator.parse`/`parseFieldName` forcing
-  `handleEscapes` on escape-free content (content-identical copy);
-  `CharsJsonIterator.parseFieldEquals` and `parseFieldEqualsSlow` forcing
-  full-name decode instead of the prefix path;
-  `FieldMatcher.match` ascii-check boundary forcing the UTF-8 ground-truth
-  path; `JIUtil.escapeQuotes*` prefix-fast-forward skips (the generic scan
+  `parseTail` selection; `BytesJsonIterator.parseFieldName` leaving its word loop
+  early for the loop that reads one byte at a time, which copies no name either;
+  `JIUtil.escapeQuotes*` prefix-fast-forward skips (the generic scan
   re-finds the same first special char). `BytesJsonIterator.parseTail` and
   `skipPastSingleByteEndQuote` can route an additional `]` character through
   the general parser without changing the returned text or cursor.
 
 Oracle: decoded value, cursor position and rejection contract of the alternate
-path; `Double.parseDouble` supplies the independent numeric oracle. Invalidated
+path. Invalidated
 by a path that changes rejection, position, output or allocation complexity.
-Routing fewer malformed inputs to the reference parser is not covered.
-In `BytesJsonIterator.parseFieldEquals`, forcing the escape-check branch
-into whole-name decoding is routing only. Disabling that branch is a
-different direction: an escaped-name witness must still reach decoding.
+The two paths can name a different method and offset in the error message for
+malformed input. Routing fewer malformed inputs to the reference parser is not
+covered.
 
 ### Arithmetic identities
 
@@ -118,9 +110,9 @@ different direction: an escaped-name witness must still reach decoding.
   2⁵³−1/2²⁴−1 boundaries, refinement/tie-range guards gated by exactness
   tests; the escape-parity `Incr` mutants in
   `JIUtil`, label `# escape parity`: every `escapes` counter is consumed only
-  via `(escapes & 1) == 0`, and flipping the increment direction maps a run
-  of n to −n (scan loops) or 2−n (checked backward counts) — same parity
-  either way, so the direction is unobservable.
+  via `(escapes & 1) == 0`, and counting down instead of up keeps the parity.
+  The same label covers `index - i` to `index + i` in `precedingBackslashes`:
+  its callers read only the lowest bit, or start an `escapes` counter with it.
 
 Oracle: two's-complement arithmetic and parity identities; numeric boundary
 tests compare the JDK parsers. Invalidated by a wider consumer of the escape
@@ -133,12 +125,6 @@ retained routing/refinement/rounding directions in `computeDouble` and
 `computeFloat`. The argument is directional; it does not accept all mutants
 sharing those methods or mutator names.
 
-- Fast-scan mutants in `parse` retain the original input window when they
-  fall back to `slow`. Narrowed digit bounds, early termination and rereading
-  a fraction/exponent digit leave trailing content that triggers the same
-  reference parse. Increasing the digit count or rejecting the 19-digit fast
-  case also selects fallback. This relies on in-bounds nonnegative offsets
-  and the unchanged trailing-content validation.
 - At exponent-clamp equality, one additional decimal accumulation still
   saturates to the same signed zero or infinity: a mantissa of at most 19
   decimal digits cannot offset an exponent near `0x10000000`.
@@ -150,9 +136,6 @@ sharing those methods or mutator names.
   ambiguity guard says it is unnecessary. Outside that ambiguity the added
   precision cannot alter the extracted and rounded answer. This relies on
   the Eisel–Lemire masks and limb arithmetic, not simply fallback routing.
-- Sending the minimum-normal binary exponent through the subnormal branch
-  has a zero shift at that boundary and reaches the same implicit-bit and
-  rounding encoding.
 - For `computeFloat`'s decimal exponent `-65` boundary, a mantissa below
   `10^19` gives magnitude below `10^-46`, below half the smallest subnormal
   (`2^-150`); either direction rounds to signed zero.
@@ -204,18 +187,28 @@ earlier limit check already rejected it: slow-path wrapped-accumulator
 `== 0` cases in `readIntSlowPath`/`readLongSlowPath`,
 `FieldMatcher.hash` len == 8 word agreement,
 capacity-sizing mutants in `FieldMatcher.of` (any power-of-two capacity greater than
-field count matches identically), and the `numEscapes == 0` fallback return
-in `CharsJsonIterator.parseFieldEqualsSlow` (`NO_COVERAGE`): both
-entries into that method preclude it — the truncation entry throws inside
-`parse(from)` before any return, and the backslash entry guarantees
-`numEscapes >= 1`. Kept as defense against a future `parse` change; a
-refactor that removes the branch retires the rows with it.
+field count matches identically).
 
 Oracle: the predecessor guards and public malformed-input tests. Reassess
 if a caller bypasses them, buffer/refill semantics change, or the guarded
 state becomes reachable. Capacity changes in `FieldMatcher.of` are covered
 only while the table remains a power of two with an empty slot after every entry is inserted. An unknown
 lookup relies on that empty slot to terminate.
+
+### Comparing past the end of a name
+
+Label: `# past the name`. Members: the returned value replaced by `false` where
+`parseFieldEquals` runs out of buffer (both sources), and in the escape-free
+return of `CharsJsonIterator.parseFieldEqualsSlow`. These returns complete only
+if the sought name holds a quote that matched the closing quote in the document,
+so the comparison ran on past the name. The sought name is then longer than the
+one in the document, and `false` is the only possible answer. If the name itself
+is cut off, parsing it throws before the return.
+
+Oracle: `TestObject.test_skip_until_name_with_a_quote_ends_at_the_closing_quote`
+and `test_skip_until_finds_exactly_the_names_in_the_document`, which kill the
+opposite value. Reassess if the comparison stops at the closing quote, or either
+return gains another way in.
 
 ### Allocation routing in iterator support paths
 
@@ -259,10 +252,6 @@ caller, a changed predecessor end check, or incremental input/refill support.
 Members: `JIUtil.escapeQuotes` and `escapeQuotesRemoveNewLines` prefix-arm
 boundary/forced-generic mutants. A generic scan rediscovers the first quote
 or newline; an empty prefix copy has the same output as the index-zero arm.
-`escapeQuotesChecked` can route an `indexOf` miss through the full helper or
-perform one extra `indexOf` at the end; both return the same input instance.
-In `escapeQuotes`, the no-op conjunction can omit its `from == 0` test:
-`dest == 0` means no quote has been emitted and therefore `from == 0` already.
 
 Oracle: escaped-quote parity, newline stripping and same-instance no-op
 assertions in `TestJIUtil`. Reassess if the generic scan starts with different
@@ -273,19 +262,17 @@ quote preceded by exactly one backslash in `escapeQuotesRemoveNewLinesChecked`.
 ### FieldMatcher capacity and word agreement
 
 Members: `FieldMatcher.of` capacity rounding/boundary/shift mutants,
-`FieldMatcher.hash`'s eight-byte boundary, and `FieldMatcher.match`'s
-ASCII/DEL checks that select UTF-8 fallback.
+and `FieldMatcher.hash`'s eight-byte boundary.
 
 Reason: the accepted sizing directions retain a power-of-two table with
 strictly more slots than names. Empty slots terminate unknown-name probes;
 capacity equal to the name count is not sufficient. The eight-byte scalar
 hash packs the same big-endian word as the word load, with no last-word
-remainder. UTF-8 encoding preserves ASCII and DEL, so forcing fallback
-changes routing rather than declared-name resolution.
+remainder.
 
 Oracle: `TestFieldMatcher` checks declared indices, unknown names, duplicate
 rejection and byte/char agreement. Reassess if load bounds, word endianness,
-hash mixing, fallback encoding or reachable size-arithmetic limits change.
+hash mixing or reachable size-arithmetic limits change.
 The `names.length << 2` to `>> 2` sizing mutant that fills the table is a
 liveness timeout below, not an accepted capacity direction.
 
@@ -305,9 +292,7 @@ change; a fresh defining class loader is another way to exercise construction.
 ### Throw-terminated blocks
 
 Members: `DoubleParser.parse` return-value mutants on `return slow(...)`
-after a sign or exponent marker, and `BytesJsonIterator.parseFieldEquals` /
-`CharsJsonIterator.parseFieldEquals` boolean-return mutants on truncation
-bail-outs into `parseFieldEqualsSlow`.
+after a sign or exponent marker.
 
 Reason: PIT probes block ends, but these blocks always throw before the
 mutated return can execute. Their `NO_COVERAGE` records are a structural
@@ -315,10 +300,8 @@ coverage limitation, not an untested contract or an equivalence claim.
 
 Oracle: `TestDoubleParser.test_sign_and_exponent_marker_at_end_of_input`
 and `TestDouble.test_specials` check JDK rejection/message parity for `-`,
-`1e`, `1e±` and `1e±x`; `TestSkip.test_skip_until_truncated_field_name` checks
-truncated field names. Streams are read fully, so `tail` is the document end.
-Invalidate this argument if `slow` can return on these inputs, refilling is
-introduced, truncation recovers instead of throwing, or PIT changes its probes.
+`1e`, `1e±` and `1e±x`. Invalidate this argument if `slow` can return on these
+inputs or PIT changes its probes.
 
 ### Multibyte scan paths
 
@@ -341,12 +324,18 @@ introduced, truncation recovers instead of throwing, or PIT changes its probes.
   sources), and the full 4-byte domain lead `F0`–`F7` × 256³ continuation
   bytes. The killed `<<12`/`<<18` mutants were swept as controls and
   diverge, cross-validating the model.
-  - **Verified equivalent, accepted**: `head++ → head--` on the digit-4 read
-    (all divergence is post-throw cursor state behind a position-less
-    exception); `<<4 → >>4` zeroing (bits 4–7 sit below every
-    classification bit); `<<6 → >>6` zeroing and both outer `bc >= 0x10000`
+  - **Verified equivalent, accepted**: `<<4 → >>4` zeroing (bits 4–7 sit below
+    every classification bit; swept again on 2026-12-23, after surrogates had to be
+    adjacent: every escape value after seven beginnings and before five endings, on
+    both sources); `<<6 → >>6` zeroing and both outer `bc >= 0x10000`
     gate mutants (forced entry and `>` boundary — bits 0–11 and the 0x10000
     corner sit below every plane verdict).
+  - **Killed only at the start of the buffer, rows kept**: `head++ → head--` on the
+    digit-4 read. It lowers both positions the pair check compares by the same two,
+    so pairs are decided as before, unless the string starts at index 0: there the
+    lowered position equals the initial `lowSurrogateStart` of -1. Elsewhere the
+    divergence is post-throw cursor state behind a position-less exception. Both
+    methods have an audited timeout under the same key, so Prune keeps the two rows.
   - **Falsified and killed**: `head++ → head--` on the digit-3 read had been
     accepted as "invisible to a skip"; the sweep found 65,536 observable
     divergences — on documents truncated mid-escape the lagging cursor
@@ -616,10 +605,9 @@ resemblance.
 
 **util — cause:liveness**
 
-- `JIUtil.escapeQuotesChecked` (do-while `++from` → `--from`): after an
-  odd, already-escaped quote the backward `from` makes `indexOf('"', from)`
-  re-find the same quote every pass (a negative fromIndex clamps to 0), so
-  the loop never reaches `len`. `indexOf` and `charAt` allocate nothing.
+- `JIUtil.escapeQuotesChecked` (`quote + 1` → `quote - 1`): after an already
+  escaped quote, `indexOf` starts one before that quote, on the backslash, and
+  finds the same quote again on every pass. `indexOf` and `charAt` allocate nothing.
 - `FieldMatcher.of` (`names.length << 2` → `>> 2`): collapses the table
   capacity below the entry count, and the linear-probe insert loop exits only
   on an empty slot or a duplicate name — a full table offers neither. The probe
