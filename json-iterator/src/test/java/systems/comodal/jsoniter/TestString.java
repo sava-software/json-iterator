@@ -7,6 +7,7 @@ import systems.comodal.jsoniter.factories.JsonIteratorFactory;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Random;
 
@@ -82,6 +83,11 @@ final class TestString {
     assertArrayEquals(slashes, factory.create("{\"data\":\"" + escaped + "\"}").skipUntil("data").decodeBase64String());
     final var shortSlash = new byte[]{-1}; // encodes to "/w=="
     assertArrayEquals(shortSlash, factory.create("\"\\/w==\"").decodeBase64String());
+    // longer than the byte path's char buffer, which is replaced while unescaping
+    final var longSlashes = new byte[150];
+    Arrays.fill(longSlashes, (byte) -1);
+    final var longEscaped = BASE64_ENCODER.encodeToString(longSlashes).replace("/", "\\/");
+    assertArrayEquals(longSlashes, factory.create('"' + longEscaped + '"').decodeBase64String());
 
     // illegal content throws on every source type
     assertThrows(IllegalArgumentException.class, () -> factory.create("\"ab@cd\"").decodeBase64String());
@@ -94,6 +100,49 @@ final class TestString {
     final var doc = format("{\"data\":\"%s\"}", BASE64_ENCODER.encodeToString(big)).getBytes(StandardCharsets.US_ASCII);
     final var ji = JsonIterator.parse(new ByteArrayInputStream(doc));
     assertArrayEquals(big, ji.skipUntil("data").decodeBase64String(), "seed=" + seed);
+  }
+
+  @Test
+  void test_base64_rejects_every_character_outside_the_alphabet() {
+    // regression: a char was cut down to its low byte, so U+0141 decoded as 'A'
+    final var alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    for (final int high : new int[]{0x00, 0x01, 0x02, 0x41, 0xD8, 0xFF}) {
+      for (int low = 0; low <= 0xFF; ++low) {
+        final char c = (char) ((high << 8) | low);
+        for (final var base64 : new String[]{"QU" + c + 'I', "QUI" + c, "AQUIAQUIQU" + c + 'I', "AQUIAQUIQUI" + c}) {
+          final boolean legal = alphabet.indexOf(c) >= 0 || (c == '=' && base64.endsWith("="));
+          final var expected = legal ? Base64.getDecoder().decode(base64) : null;
+          assertDecodeBase64(expected, base64.replace("" + c, format("\\u%04x", (int) c)));
+          if (c >= ' ' && c != '"' && c != '\\' && !Character.isSurrogate(c)) {
+            assertDecodeBase64(expected, base64);
+          }
+        }
+      }
+    }
+    // a surrogate pair whose halves both end in the byte of 'A'
+    assertDecodeBase64(null, "Q" + Character.toString(0x20441) + "I");
+    assertDecodeBase64(null, "Q\\ud841\\udc41I");
+  }
+
+  @Test
+  void test_base64_rejects_a_wide_character_at_every_position() {
+    // long enough that the char buffers grow on the way
+    final var base64 = "QUIA".repeat(40);
+    for (int i = 0; i < base64.length(); ++i) {
+      final var before = base64.substring(0, i);
+      final var after = base64.substring(i + 1);
+      assertDecodeBase64(null, before + '\u0141' + after); // its low byte is 'A'
+      assertDecodeBase64(null, before + "\\u0141" + after);
+    }
+  }
+
+  private void assertDecodeBase64(final byte[] expected, final String body) {
+    final var ji = factory.create('"' + body + '"');
+    if (expected == null) {
+      assertThrows(IllegalArgumentException.class, ji::decodeBase64String, body);
+    } else {
+      assertArrayEquals(expected, ji.decodeBase64String(), body);
+    }
   }
 
   @Test

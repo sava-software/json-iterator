@@ -336,12 +336,8 @@ class BytesJsonIterator extends BaseJsonIterator {
   /// base64 alphabet and some encoders escape it): parse() unescapes into
   /// charBuf, then the chars narrow to the ascii the decoder needs.
   private byte[] parseEscapedBase64String() {
-    final int len = parse();
-    final byte[] ascii = new byte[len];
-    for (int i = 0; i < len; ++i) {
-      ascii[i] = (byte) charBuf[i];
-    }
-    return Base64.getDecoder().decode(ascii);
+    final int len = parse(); // first: it can replace charBuf
+    return DECODE_BASE64.apply(charBuf, 0, len);
   }
 
   final byte[] parseBase64String() {

@@ -234,13 +234,17 @@ abstract class BaseJsonIterator implements JsonIterator {
     }
   }
 
-  private static final CharBufferFunction<byte[]> DECODE_BASE64 = (chars, offset, len) -> {
+  static final CharBufferFunction<byte[]> DECODE_BASE64 = (chars, offset, len) -> {
     // Narrow the base64 alphabet chars without an intermediate String, which
     // would copy them twice: once into the String and again into the byte[]
     // the decoder extracts from it.
     final byte[] ascii = new byte[len];
     for (int i = 0; i < len; ++i) {
-      ascii[i] = (byte) chars[offset + i];
+      final char c = chars[offset + i];
+      if (c > 0xFF) { // its low byte alone could be a base64 digit
+        throw new IllegalArgumentException("Illegal base64 character " + Integer.toString(c, 16));
+      }
+      ascii[i] = (byte) c;
     }
     return Base64.getDecoder().decode(ascii);
   };
