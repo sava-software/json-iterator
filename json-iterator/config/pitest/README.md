@@ -612,6 +612,16 @@ resemblance.
   capacity below the entry count, and the linear-probe insert loop exits only
   on an empty slot or a duplicate name — a full table offers neither. The probe
   walks a fixed `int[]`; nothing grows.
+- `InstantParser.parse` (the condition of the loop that pads a fraction to nine
+  digits → `true`): nothing else ends that loop. Its body only multiplies an `int`,
+  which neither throws nor allocates. Transcribed and run outside the codebase, it was
+  still going after 3,000,000,000 passes, past the point where its counter wraps.
+  The same loop with its counter reversed is not a member: it ends once the counter
+  wraps, after 2^31 passes, and a test then rejects the fraction. The suite's
+  `timeoutConst` leaves time for that, so a timeout there is a finding.
+  The key's other sites are finite: the length check and the check for more than nine
+  digits lead straight to a return or a rejection, and the loop that reads the digits
+  ends at the first character that is not one, or at the end of the array.
 
 **On retiring a member.** `skipPastMultiByteEndQuote` sits on the quiet counter
 and is not retired on that advisory alone. Each of its three pinning reads is a

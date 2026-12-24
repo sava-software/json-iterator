@@ -7,8 +7,8 @@ import java.time.chrono.IsoChronology;
 import java.time.format.DateTimeParseException;
 
 import static java.time.Instant.ofEpochSecond;
-import static systems.comodal.jsoniter.BaseJsonIterator.intDigit;
 import static systems.comodal.jsoniter.BaseJsonIterator.INVALID_CHAR_FOR_NUMBER;
+import static systems.comodal.jsoniter.BaseJsonIterator.intDigit;
 
 public final class InstantParser {
 
@@ -34,11 +34,7 @@ public final class InstantParser {
                                     final int minute,
                                     final int second) {
     long total = 365 * year;
-    if (year >= 0) {
-      total += (year + 3) / 4 - (year + 99) / 100 + (year + 399) / 400;
-    } else {
-      total -= year / -4 - year / -100 + year / -400;
-    }
+    total += (year + 3) / 4 - (year + 99) / 100 + (year + 399) / 400;
     total += ((367 * month - 362) / 12);
     total += day - 1;
     if (month > 2) {
@@ -99,7 +95,13 @@ public final class InstantParser {
     return hourOffset + minuteOffset;
   }
 
-  public static final CharBufferFunction<Instant> RFC_1123_INSTANT_PARSER = (buf, offset, len) -> {
+  public static final CharBufferFunction<Instant> RFC_1123_INSTANT_PARSER = InstantParser::parseRfc1123;
+  public static final CharBufferFunction<Instant> INSTANT_PARSER = InstantParser::parse;
+
+  // These two are not private, and not lambdas, because PIT makes no mutants in private
+  // code that is only reached from a static field.
+
+  static Instant parseRfc1123(final char[] buf, final int offset, final int len) {
     // fields sit at fixed positions through offset + 24 and the zone begins at
     // offset + 26; anything shorter cannot hold the format and would read past
     // the value (or size the zone String negatively)
@@ -171,8 +173,7 @@ public final class InstantParser {
     i += 2;
     int year = intDigit(buf[i]);
     if (year == INVALID_CHAR_FOR_NUMBER) {
-
-      throw throwDateTimeParseException("Invalid year ", buf, offset, len, 0);
+      throw throwDateTimeParseException("Invalid year ", buf, offset, len, i - offset);
     }
     ind = intDigit(buf[++i]);
     if (ind == INVALID_CHAR_FOR_NUMBER) {
@@ -229,9 +230,9 @@ public final class InstantParser {
     }
     final var zone = ZoneId.of(new String(buf, i, zoneLength));
     return ZonedDateTime.of(year, month, day, hour, minute, second, 0, zone).toInstant();
-  };
+  }
 
-  public static final CharBufferFunction<Instant> INSTANT_PARSER = (buf, offset, len) -> {
+  static Instant parse(final char[] buf, final int offset, final int len) {
     if (len < 19) {
       if (len == 0) {
         return null;
@@ -244,7 +245,7 @@ public final class InstantParser {
     int year = intDigit(c);
     if (year == INVALID_CHAR_FOR_NUMBER) {
       if (c == 'S' || c == 'T' || c == 'M' || c == 'W' || c == 'F') {
-        return RFC_1123_INSTANT_PARSER.apply(buf, offset, len);
+        return parseRfc1123(buf, offset, len);
       } else {
         throw throwDateTimeParseException("Invalid year ", buf, offset, len, 0);
       }
@@ -371,5 +372,5 @@ public final class InstantParser {
       nano = (nano << 3) + (nano << 1);
     }
     return ofEpochSecond(toEpochSecond(year, month, day, hour, minute, second) - offsetSeconds, nano);
-  };
+  }
 }

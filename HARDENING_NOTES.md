@@ -199,6 +199,12 @@ changing a glob. These notes do not waive it — the `PowersOfFive`
 silences a warning. Widening a glob without reading its output is how this
 list goes stale.
 
+One gap no exclusion shows: PIT makes no mutants in a lambda held in a static field
+unless the field's type is one of the JDK's functional interfaces. That still applies to
+`DECODE_BASE64`, `READ_BIG_DECIMAL_FUNCTION` and `READ_BIG_INTEGER_FUNCTION` in
+`BaseJsonIterator`, which only their tests guard. Logic worth mutating goes in a method
+that is not private.
+
 ## No ArcMutate acceleration here
 
 The Sava OSS certificate committed at sava-build's root is scoped by Java

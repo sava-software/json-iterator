@@ -67,6 +67,9 @@ hardening {
       "systems.comodal.jsoniter.FieldMatcher\$*"
     )
     targetTests = "systems.comodal.jsoniter.Test*,systems.comodal.jsoniter.*SeedReplayTest"
+    // with its counter reversed, InstantParser's padding loop ends after 2^31 passes, which
+    // takes seconds, and only then can a test see the wrong fraction
+    timeoutConst = 20_000L
   }
   fuzz.register("json") {
     targetClass = "systems.comodal.jsoniter.JsonFuzz"
