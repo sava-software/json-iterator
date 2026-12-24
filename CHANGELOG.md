@@ -1,5 +1,22 @@
 # Changelog
 
+## [25.4.1](https://github.com/sava-software/json-iterator/compare/25.4.0...25.4.1) (2026-12-24)
+
+
+### Features
+
+* **jsoniter:** add readInstant, which reads dates as strictly as the JDK ([c1aea97](https://github.com/sava-software/json-iterator/commit/c1aea97fb66d54ffb710a07aa92616dc508643dc))
+
+
+### Bug Fixes
+
+* **jsoniter:** count the backslash before a removed line break in escapeQuotesRemoveNewLinesChecked ([e8dd2fe](https://github.com/sava-software/json-iterator/commit/e8dd2fe7ddeaaeb42fa0d7f5b45fa50b28f12722))
+* **jsoniter:** pair escaped surrogates only when they are adjacent ([2aab550](https://github.com/sava-software/json-iterator/commit/2aab550e9b5d1944fdb08681d26f6b52cc46a022))
+* **jsoniter:** reject characters above U+00FF in decodeBase64String ([139c94b](https://github.com/sava-software/json-iterator/commit/139c94bb27b7c5fcdd1b15a85fc1ed72eaf1f27d))
+* **jsoniter:** report the position of a wrong year in an RFC-1123 date ([4041133](https://github.com/sava-software/json-iterator/commit/404113314300dd9579d4981fd1065d1c1f72acaf))
+* **jsoniter:** stop FieldMatcher from matching half an emoji as a question mark ([1790eea](https://github.com/sava-software/json-iterator/commit/1790eea172ac185d85a3a40984ac1d97615706ca))
+* **jsoniter:** stop skipUntil from matching past the end of a field name ([76cb124](https://github.com/sava-software/json-iterator/commit/76cb124f54887ffc0b59099480a3182d7f826c1e))
+
 ## [25.4.0](https://github.com/sava-software/json-iterator/compare/25.3.2...25.4.0) (2026-12-03)
 
 
