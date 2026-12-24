@@ -269,7 +269,7 @@ The process is sava-build's, and the installed plugin is its authority:
 resolved version actually has. **Do not restate it here** — a copy goes stale at the
 next bump.
 
-The block below is copied from the installed sava-build 21.8.13
+The block below is copied from the installed sava-build 21.8.15
 `hardeningAgentTemplate`; the version here is the staleness signal, so move it only after
 diffing the printed block. Its delimiters support replacement on upgrade; there is no
 digest gate. Repository-specific facts and qualifications follow outside the block.

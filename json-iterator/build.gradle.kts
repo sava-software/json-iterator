@@ -102,7 +102,7 @@ hardening {
   }
 }
 
-// PIT 1.30.2's JSpecify filter drops every NULL_RETURNS mutant of a method under a
+// PIT's JSpecify filter drops every NULL_RETURNS mutant of a method under a
 // @NullMarked default (on the method, its class, an enclosing class or the package's
 // package-info) before it runs, and the ratchet compares only unkilled rows, so a nullness
 // annotation arriving anywhere in the tree PIT mutates would silently remove those kills.
@@ -130,7 +130,7 @@ val jspecifyGuardPitest = tasks.register("jspecifyGuardPitest") {
       .sorted()
     if (hits.isNotEmpty()) {
       throw GradleException(
-        "Classes PIT mutates carry a JSpecify annotation: $hits. PIT 1.30.2's JSpecify filter drops the " +
+        "Classes PIT mutates carry a JSpecify annotation: $hits. PIT's JSpecify filter drops the " +
             "NULL_RETURNS mutants under a @NullMarked default without a status; decide the filter " +
             "on purpose first (HARDENING_NOTES.md, \"The mutator set\")."
       )
