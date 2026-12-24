@@ -1,9 +1,11 @@
 package systems.comodal.jsoniter;
 
 import java.time.Instant;
+import java.time.Month;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.chrono.IsoChronology;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 
 import static java.time.Instant.ofEpochSecond;
@@ -372,5 +374,73 @@ public final class InstantParser {
       nano = (nano << 3) + (nano << 1);
     }
     return ofEpochSecond(toEpochSecond(year, month, day, hour, minute, second) - offsetSeconds, nano);
+  }
+
+  static Instant parseStrict(final char[] buf, final int offset, final int len) {
+    final var instant = parseUsualForm(buf, offset, len);
+    return instant == null ? parseWithJdk(new String(buf, offset, len)) : instant;
+  }
+
+  /// Reads `2019-10-04T16:06:36`, up to nine digits of fraction, then `Z` or an offset such as
+  /// `+05:30`. Returns null for anything else, valid or not: only the JDK decides what to reject.
+  private static Instant parseUsualForm(final char[] buf, final int offset, final int len) {
+    if (len < 20
+        || buf[offset + 4] != '-' || buf[offset + 7] != '-' || buf[offset + 10] != 'T'
+        || buf[offset + 13] != ':' || buf[offset + 16] != ':') {
+      return null;
+    }
+    final int century = twoDigits(buf, offset);
+    final int yearOfCentury = twoDigits(buf, offset + 2);
+    final int month = twoDigits(buf, offset + 5);
+    final int day = twoDigits(buf, offset + 8);
+    final int hour = twoDigits(buf, offset + 11);
+    final int minute = twoDigits(buf, offset + 14);
+    final int second = twoDigits(buf, offset + 17);
+    if (century < 0 || yearOfCentury < 0
+        || month < 1 || month > 12 || day < 1
+        || hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59) {
+      return null;
+    }
+    final int year = (century * 100) + yearOfCentury;
+    if (day > Month.of(month).length(IsoChronology.INSTANCE.isLeapYear(year))) {
+      return null;
+    }
+
+    final int max = offset + len;
+    int i = offset + 19;
+    int nano = 0;
+    if (buf[i] == '.') {
+      int digit;
+      for (int unit = 100_000_000; ++i < max && unit > 0 && (digit = intDigit(buf[i])) >= 0; unit /= 10) {
+        nano += digit * unit;
+      }
+    }
+    final int offsetSeconds;
+    if (i + 1 == max && buf[i] == 'Z') {
+      offsetSeconds = 0;
+    } else if (i + 6 == max && (buf[i] == '+' || buf[i] == '-') && buf[i + 3] == ':') {
+      final int hours = twoDigits(buf, i + 1);
+      final int minutes = twoDigits(buf, i + 4);
+      if (hours < 0 || hours > 17 || minutes < 0 || minutes > 59) {
+        return null;
+      }
+      final int seconds = (hours * SECONDS_PER_HOUR) + (minutes * 60);
+      offsetSeconds = buf[i] == '-' ? -seconds : seconds;
+    } else {
+      return null;
+    }
+    return ofEpochSecond(toEpochSecond(year, month, day, hour, minute, second) - offsetSeconds, nano);
+  }
+
+  private static int twoDigits(final char[] buf, final int i) {
+    final int tens = intDigit(buf[i]);
+    final int ones = intDigit(buf[i + 1]);
+    return (tens | ones) < 0 ? -1 : (tens * 10) + ones;
+  }
+
+  private static Instant parseWithJdk(final String text) {
+    // Only an ISO date has its month between two dashes. The first may follow a signed year.
+    final boolean iso = text.startsWith("-", text.indexOf('-', 1) + 3);
+    return iso ? Instant.parse(text) : DateTimeFormatter.RFC_1123_DATE_TIME.parse(text, Instant::from);
   }
 }

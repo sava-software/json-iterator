@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import java.lang.management.ManagementFactory;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -194,6 +195,29 @@ final class TestAllocation {
         assertEquals(0, minAllocated(() -> primitiveSink = Float.floatToRawIntBits(charsIterator.reset(chars).readFloat())), json);
       }
     }
+  }
+
+  @Test
+  void test_the_usual_strict_dates_allocate_only_the_result() {
+    // the first and last value of every field, and of the length of the text
+    for (final var date : new String[]{
+        "2019-10-04T16:06:36Z", "2019-10-04T16:06:36.5Z", "2019-10-04T16:06:36.123456789Z",
+        "0000-01-01T00:00:00Z", "9999-12-31T23:59:59.999999999-17:59", "2024-02-29T00:00:00+00:00",
+        "2023-02-28T09:10:11.000000001+17:59", "2000-02-29T20:19:18-00:30", "2023-04-30T01:02:03.25+01:00"
+    }) {
+      final byte[] bytes = ('"' + date + '"').getBytes(StandardCharsets.US_ASCII);
+      final var bytesIterator = JsonIterator.parse(bytes);
+      assertEquals(Instant.parse(date), bytesIterator.readInstant());
+      assertOnlyAnInstant(date, minAllocated(() -> referenceSink = bytesIterator.reset(bytes).readInstant()));
+      final char[] chars = ('"' + date + '"').toCharArray();
+      final var charsIterator = JsonIterator.parse(chars);
+      assertEquals(Instant.parse(date), charsIterator.readInstant());
+      assertOnlyAnInstant(date, minAllocated(() -> referenceSink = charsIterator.reset(chars).readInstant()));
+    }
+  }
+
+  private static void assertOnlyAnInstant(final String date, final long allocated) {
+    assertTrue(allocated <= 32, "reading " + date + " allocated " + allocated + " bytes; an Instant takes 24");
   }
 
   @Test

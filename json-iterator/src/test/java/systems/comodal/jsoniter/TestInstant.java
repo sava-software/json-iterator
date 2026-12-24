@@ -266,4 +266,111 @@ final class TestInstant {
   void test_an_empty_string_is_no_instant() {
     assertNull(read(""));
   }
+
+  @Test
+  void test_text_after_the_offset_is_ignored() {
+    final var utc = Instant.parse("2019-10-04T16:06:36Z");
+    for (final var text : new String[]{
+        "2019-10-04T16:06:36Zx", "2019-10-04T16:06:36.0Z[UTC]",
+        "2019-10-04T18:06:36+02:00[Europe/Paris]", "2019-10-04T14:06:36.0-02:00x"}) {
+      assertEquals(utc, read(text), text);
+      assertStrictSameAsJdk(text);
+      assertNull(InstantFuzz.jdkInstant(text), text);
+    }
+  }
+
+  @Test
+  void test_only_a_zone_other_than_gmt_checks_the_ranges() {
+    final var thirtyFirst = LocalDate.of(2023, 2, 1).plusDays(30).atTime(0, 0).toInstant(ZoneOffset.UTC);
+    assertEquals(thirtyFirst, read("2023-02-31T00:00:00Z"));
+    assertEquals(thirtyFirst, read("Fri, 31 Feb 2023 00:00:00 GMT"));
+    final var end = LocalDate.of(2023, 2, 28).atTime(0, 0).plusHours(25).plusMinutes(60).plusSeconds(60);
+    assertEquals(end.toInstant(ZoneOffset.UTC), read("2023-02-28T25:60:60Z"));
+    assertEquals(end.toInstant(ZoneOffset.UTC), read("Tue, 28 Feb 2023 25:60:60 GMT"));
+    for (final var text : new String[]{"Fri, 31 Feb 2023 00:00:00 +0000", "Tue, 28 Feb 2023 25:00:00 +0000"}) {
+      assertThrows(DateTimeException.class, () -> read(text), text);
+    }
+  }
+
+  private void assertStrictSameAsJdk(final String text) {
+    // the next value shows that the whole string was consumed
+    final var ji = factory.create("{\"createdAt\":\"" + text + "\",\"next\":7}").skipUntil("createdAt");
+    final char[] exact = text.toCharArray(); // nothing to read past the end
+    final var expected = InstantFuzz.jdkInstant(text);
+    if (expected == null) {
+      final var ex = assertThrows(DateTimeParseException.class, ji::readInstant, text);
+      assertEquals(text, ex.getParsedString());
+      assertThrows(DateTimeParseException.class, () -> InstantParser.parseStrict(exact, 0, exact.length), text);
+    } else {
+      assertEquals(expected, ji.readInstant(), text);
+      assertEquals(expected, InstantParser.parseStrict(exact, 0, exact.length), text);
+      assertEquals(7, ji.skipUntil("next").readInt(), text);
+    }
+  }
+
+  @Test
+  void test_strict_reads_what_the_jdk_reads() {
+    for (final var text : new String[]{
+        "2019-10-04T16:06:36Z", "2019-10-04T16:06:36.5Z", "2019-10-04T16:06:36.123456789Z",
+        "2019-10-04T16:06:36+05:30", "2019-10-04T16:06:36.000000001-18:00", "2019-10-04T16:06:36+05:30:15",
+        "2019-10-04T16:06:36-00:00", "2019-10-04t16:06:36z", "2019-10-04T16:06:36.Z",
+        "2024-02-29T23:59:59Z", "2023-01-01T24:00:00Z", "2016-12-31T23:59:60Z",
+        "0000-02-29T00:00:00Z", "-0001-10-04T16:06:36Z", "+12019-10-04T16:06:36Z",
+        "Fri, 04 Oct 2019 16:06:36 GMT", "Fri, 4 Oct 2019 16:06:36 +0200", "04 Oct 2019 16:06:36 GMT",
+        "4 Oct 2019 16:06 -0830", "+4 Oct 2019 16:06:36 GMT", "fri, 04 oct 2019 16:06:36 gmt"}) {
+      assertNotNull(InstantFuzz.jdkInstant(text), text);
+      assertStrictSameAsJdk(text);
+    }
+    for (final var text : new String[]{
+        "", "Z", "2019", "2019-10-04", "2019-10-04T16:06Z", "2019-10-04T16:06:36", "2019-10-04 16:06:36Z",
+        "2019-10-04T16:06:36.1234567891Z",
+        "2023-02-29T00:00:00Z", "1900-02-29T00:00:00Z", "2023-01-01T24:00:01Z", "2019-10-04T16:06:36+18:01",
+        "Fri, 04 Oct 2019 16:06:36 GMTx", "Fri, 04 Oct 2019 16:06:36 UTC", "Mon, 04 Oct 2019 16:06:36 GMT",
+        "Fri, 31 Feb 2023 00:00:00 GMT"}) {
+      assertNull(InstantFuzz.jdkInstant(text), text);
+      assertStrictSameAsJdk(text);
+    }
+    // rejected by JDK 25, read by 27
+    for (final var offset : new String[]{"+05", "-0530", "+053015"}) {
+      assertStrictSameAsJdk("2019-10-04T16:06:36" + offset);
+    }
+  }
+
+  @Test
+  void test_strict_field_ranges_match_the_jdk() {
+    for (final var year : new String[]{"1900", "2000", "2023", "2024"}) {
+      for (int month = 0; month <= 13; ++month) {
+        for (final int day : new int[]{0, 1, 28, 29, 30, 31, 32}) {
+          assertStrictSameAsJdk(String.format(Locale.ROOT, "%s-%02d-%02dT19:58:07Z", year, month, day));
+        }
+      }
+    }
+    for (final var field : new String[]{"%02d:58:07Z", "19:%02d:07Z", "19:58:%02dZ", "19:58:07+%02d:30", "19:58:07-05:%02d"}) {
+      for (int value = 0; value < 100; ++value) {
+        assertStrictSameAsJdk("2019-10-04T" + String.format(Locale.ROOT, field, value));
+      }
+    }
+  }
+
+  @Test
+  void test_strict_with_any_character_changed_matches_the_jdk() {
+    for (final var text : new String[]{
+        "2019-10-04T16:06:36Z", "2019-10-04T16:06:36.123456789+05:30", "-0001-10-04T16:06:36Z",
+        "Fri, 04 Oct 2019 16:06:36 GMT", "4 Oct 2019 16:06 -0830"}) {
+      for (int i = 0; i < text.length(); ++i) {
+        for (final char c : "019/:+-.TZ \u0660\u00e9".toCharArray()) {
+          assertStrictSameAsJdk(text.substring(0, i) + c + text.substring(i + 1));
+          assertStrictSameAsJdk(text.substring(0, i) + c + text.substring(i));
+        }
+        assertStrictSameAsJdk(text.substring(0, i) + text.substring(i + 1));
+        assertStrictSameAsJdk(text.substring(0, i));
+      }
+    }
+  }
+
+  @Test
+  void test_strict_reads_null_and_rejects_other_types() {
+    assertNull(factory.create("null").readInstant());
+    assertThrows(JsonException.class, () -> factory.create("1570205196").readInstant());
+  }
 }

@@ -1105,6 +1105,11 @@ abstract class BaseJsonIterator implements JsonIterator {
   }
 
   @Override
+  public final Instant readInstant() {
+    return applyChars(InstantParser::parseStrict);
+  }
+
+  @Override
   public String readNumberOrNumberString() {
     final var valueType = whatIsNext();
     if (valueType == NUMBER) {

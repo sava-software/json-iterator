@@ -587,11 +587,24 @@ public interface JsonIterator {
   /// is computed directly, and any other zone is resolved via
   /// [java.time.ZoneId#of(String)].
   ///
-  /// Field values are used arithmetically without range validation.
+  /// Field values are used arithmetically without range validation, unless an
+  /// RFC-1123 date has a zone other than `GMT`. In the ISO-like forms, whatever
+  /// follows `Z` or the minutes of an offset is ignored. [#readInstant()] checks both.
   ///
-  /// @return the parsed Instant
-  /// @throws java.time.DateTimeException on any unexpected character or length
+  /// @return the parsed Instant, or null if the value is null or an empty string
+  /// @throws java.time.DateTimeException on any other unexpected character or length
   Instant readDateTime();
+
+  /// Strict counterpart of [#readDateTime()]: reads exactly the text that
+  /// [java.time.Instant#parse(CharSequence)] or
+  /// [java.time.format.DateTimeFormatter#RFC_1123_DATE_TIME] accepts, to the same value.
+  ///
+  /// The running JDK decides, so a newer one may accept more. Unlike
+  /// [#readDateTime()], text without an offset is rejected.
+  ///
+  /// @return the parsed Instant, or null if the value is null
+  /// @throws java.time.format.DateTimeParseException if the text is neither, the empty string included
+  Instant readInstant();
 
   // IOC Field Value Methods
 
