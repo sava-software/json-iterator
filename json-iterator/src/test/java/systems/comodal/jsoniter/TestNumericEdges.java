@@ -84,4 +84,29 @@ final class TestNumericEdges {
     final var longEx = assertThrows(JsonException.class, () -> factory.create("\"12a\"").readLong());
     assertTrue(longEx.getMessage().contains("did not close"), longEx.getMessage());
   }
+
+  @Test
+  void test_only_one_level_of_quotes_is_read_as_a_number() {
+    // regression: every opening quote was another recursive call, so a long run of them
+    // ended in a StackOverflowError, which a caller catching JsonException misses
+    for (final var json : new String[]{
+        "\"\"12\"\"",
+        "\" \"12\"\"",
+        "\"\"\"-12\"\"\"",
+        "\"".repeat(1_000_000),
+        "\" ".repeat(1_000_000)
+    }) {
+      final var intEx = assertThrows(JsonException.class, () -> factory.create(json).readInt());
+      assertEquals("readInt", intEx.op());
+      final var longEx = assertThrows(JsonException.class, () -> factory.create(json).readLong());
+      assertEquals("readLong", longEx.op());
+      assertThrows(JsonException.class, () -> factory.create(json).readShort());
+    }
+    // one level still reads, and leaves the cursor past the closing quote
+    final var ji = factory.create("[\" 12 \",\"-34\",\"56\",7]");
+    assertEquals(12, ji.openArray().readInt());
+    assertEquals(-34L, ji.continueArray().readLong());
+    assertEquals(56, ji.continueArray().readShort());
+    assertEquals(7, ji.continueArray().readInt());
+  }
 }

@@ -1323,6 +1323,9 @@ abstract class BaseJsonIterator implements JsonIterator {
   public final int readInt() {
     final char c = nextToken();
     if (c == '"') {
+      if (peekToken() == '"') {
+        throw reportError("readInt", "expected a number inside the quotes");
+      }
       final int val = readInt();
       if (nextToken() != '"') {
         throw reportError("readInt", "Lenient parsing of number string did not close with a quote.");
@@ -1431,6 +1434,9 @@ abstract class BaseJsonIterator implements JsonIterator {
   public final long readLong() {
     final char c = nextToken();
     if (c == '"') {
+      if (peekToken() == '"') {
+        throw reportError("readLong", "expected a number inside the quotes");
+      }
       final long val = readLong();
       if (nextToken() != '"') {
         throw reportError("readLong", "Lenient parsing of number string did not close with a quote.");
