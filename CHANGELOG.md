@@ -1,5 +1,12 @@
 # Changelog
 
+## [25.4.2](https://github.com/sava-software/json-iterator/compare/25.4.1...25.4.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **jsoniter:** read a quoted number through one level of quotes only ([fb207ba](https://github.com/sava-software/json-iterator/commit/fb207bac3bf7b1e69496116102120ff09828fd1c))
+
 ## [25.4.1](https://github.com/sava-software/json-iterator/compare/25.4.0...25.4.1) (2026-12-24)
 
 
